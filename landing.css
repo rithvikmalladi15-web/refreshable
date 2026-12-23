@@ -182,6 +182,7 @@ tbody tr>*{transition:background-color .2s}tbody tr:hover>th,tbody tr:hover>td:n
 .js .faq details:not([open]) p{opacity:0;transform:translateY(8px)}
 .faq summary{transition:color .2s}.faq summary:hover{color:var(--accent)}
 
+.group>p{max-width:66ch;margin:14px 0 0}
 @media(max-width:860px){
   .wrap{padding:0 20px}
   section{padding:80px 0}

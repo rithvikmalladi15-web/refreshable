@@ -27,7 +27,7 @@
       requestAnimationFrame(frame);
       setTimeout(done, 1500);
     }), { threshold: 1 });
-    all('.facts b, .group .bar b').filter(el => /[1-9]/.test(el.textContent)).forEach(el => counted.observe(el));
+    all('.facts b, .group .bar b').filter(el => /[1-9]/.test(el.textContent) && !el.textContent.includes('$')).forEach(el => counted.observe(el));
   }
 
   // Reading progress, the current section in the header, and a little depth on the hero panel.
