@@ -6,7 +6,7 @@ struct Main {
     static func main() {
         let args = CommandLine.arguments
         if let i = args.firstIndex(of: "--saver"), args.count > i + 1 {
-            do { try Saver.set(args[i + 1] == "on"); print(Saver.isOn ? "on" : "off") }
+            do { try Saver.set(args[i + 1] == "max" ? .max : args[i + 1] == "on" ? .standard : .off); print(Saver.level.rawValue.lowercased()) }
             catch { print(error.localizedDescription); exit(1) }
         } else if let i = args.firstIndex(of: "--connect"), args.count > i + 1 {
             do {

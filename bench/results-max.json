@@ -1,0 +1,161 @@
+{
+ "date": "2026-12-22",
+ "model": "claude-sonnet-5-6",
+ "off": {
+  "tokens": 291153.75,
+  "right": 9,
+  "runs": 9
+ },
+ "on": {
+  "tokens": 273627.1,
+  "right": 9,
+  "runs": 9
+ },
+ "saved": 0.06019723256183385,
+ "runs": [
+  {
+   "task": "error in the middle",
+   "mode": "off",
+   "tokens": 37659.25,
+   "turns": 2,
+   "output_chars_seen": 19056,
+   "right": true
+  },
+  {
+   "task": "error in the middle",
+   "mode": "on",
+   "tokens": 77325.05,
+   "turns": 4,
+   "output_chars_seen": 2741,
+   "right": true
+  },
+  {
+   "task": "error at the end",
+   "mode": "off",
+   "tokens": 37647.15,
+   "turns": 2,
+   "output_chars_seen": 19059,
+   "right": true
+  },
+  {
+   "task": "error at the end",
+   "mode": "on",
+   "tokens": 26241.75,
+   "turns": 3,
+   "output_chars_seen": 2375,
+   "right": true
+  },
+  {
+   "task": "short output",
+   "mode": "off",
+   "tokens": 21689.25,
+   "turns": 2,
+   "output_chars_seen": 978,
+   "right": true
+  },
+  {
+   "task": "short output",
+   "mode": "on",
+   "tokens": 21668.65,
+   "turns": 2,
+   "output_chars_seen": 978,
+   "right": true
+  },
+  {
+   "task": "error in the middle",
+   "mode": "off",
+   "tokens": 37659.25,
+   "turns": 2,
+   "output_chars_seen": 19056,
+   "right": true
+  },
+  {
+   "task": "error in the middle",
+   "mode": "on",
+   "tokens": 26285.3,
+   "turns": 3,
+   "output_chars_seen": 2376,
+   "right": true
+  },
+  {
+   "task": "error at the end",
+   "mode": "off",
+   "tokens": 37826.25,
+   "turns": 2,
+   "output_chars_seen": 19059,
+   "right": true
+  },
+  {
+   "task": "error at the end",
+   "mode": "on",
+   "tokens": 26234.65,
+   "turns": 3,
+   "output_chars_seen": 2375,
+   "right": true
+  },
+  {
+   "task": "short output",
+   "mode": "off",
+   "tokens": 21689.25,
+   "turns": 2,
+   "output_chars_seen": 978,
+   "right": true
+  },
+  {
+   "task": "short output",
+   "mode": "on",
+   "tokens": 21676.85,
+   "turns": 2,
+   "output_chars_seen": 978,
+   "right": true
+  },
+  {
+   "task": "error in the middle",
+   "mode": "off",
+   "tokens": 37655.15,
+   "turns": 2,
+   "output_chars_seen": 19056,
+   "right": true
+  },
+  {
+   "task": "error in the middle",
+   "mode": "on",
+   "tokens": 26267.2,
+   "turns": 3,
+   "output_chars_seen": 2376,
+   "right": true
+  },
+  {
+   "task": "error at the end",
+   "mode": "off",
+   "tokens": 37647.15,
+   "turns": 2,
+   "output_chars_seen": 19059,
+   "right": true
+  },
+  {
+   "task": "error at the end",
+   "mode": "on",
+   "tokens": 26250.8,
+   "turns": 3,
+   "output_chars_seen": 2375,
+   "right": true
+  },
+  {
+   "task": "short output",
+   "mode": "off",
+   "tokens": 21681.05,
+   "turns": 2,
+   "output_chars_seen": 978,
+   "right": true
+  },
+  {
+   "task": "short output",
+   "mode": "on",
+   "tokens": 21676.85,
+   "turns": 2,
+   "output_chars_seen": 978,
+   "right": true
+  }
+ ]
+}

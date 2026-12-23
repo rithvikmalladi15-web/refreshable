@@ -30,6 +30,11 @@ struct Usage: Equatable {
     var limitsProblem: String?
     var limitsSaved: Date?
     var lastSeen: Date?
+    var plan: String?
+    /// Tokens in the most recent chat: all of it is sent again with the next message.
+    var chatSize: Double = 0
+    /// Of everything sent in the last 30 days, the part Claude already had cached.
+    var cached: Double?
 }
 
 /// Chat re-read from cache, so two periods can be compared per request.
@@ -83,6 +88,7 @@ enum Reader {
         usage.lastSeen = Connection.lastSeen
         readLimits(into: &usage, now: now)
         readLogs(into: &usage, now: now)
+        readPlan(into: &usage, now: now)
         return usage
     }
 
@@ -112,6 +118,7 @@ enum Reader {
         var weight: Double
         var model: String
         var reread: Double
+        var context: Double
     }
 
     /// Unchanged log files are not parsed twice. Only one refresh runs at a time.
@@ -158,7 +165,8 @@ enum Reader {
             let hour = (counts["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"] as? Double ?? 0
             let weight = n("input_tokens") + (n("cache_creation_input_tokens") - hour) * 1.25 + hour * 2
                 + n("cache_read_input_tokens") * readRate(message["model"] as? String ?? "") + n("output_tokens") * 5
-            records.append(Record(id: id, time: time, weight: weight, model: message["model"] as? String ?? "unknown", reread: n("cache_read_input_tokens")))
+            records.append(Record(id: id, time: time, weight: weight, model: message["model"] as? String ?? "unknown", reread: n("cache_read_input_tokens"),
+                                  context: n("cache_read_input_tokens") + n("cache_creation_input_tokens") + n("input_tokens")))
         }
         return (records, calls)
     }
@@ -176,6 +184,7 @@ enum Reader {
             usage.logProblem = "No Claude Code logs found on this Mac."
             return
         }
+        var reread = 0.0, sent = 0.0
         var seen = Set<String>(), byDay: [Date: LocalTotals] = [:], byModel: [String: Double] = [:], unreadable = 0
         // The settings backup is written at the moment save mode is turned on.
         if Saver.isOn {
@@ -183,6 +192,7 @@ enum Reader {
             usage.saveSince = try? backup.resourceValues(forKeys: [.addedToDirectoryDateKey]).addedToDirectoryDate
         }
         var seenCalls = Set<String>()
+        var latest = Date.distantPast
         for case let url as URL in walker where url.pathExtension == "jsonl" {
             let changed = (try? url.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
             guard changed > start else { continue }
@@ -195,6 +205,10 @@ enum Reader {
                 usage.toolCalls += 1
                 if call.repeated { usage.repeats += 1 }
             }
+            if !url.path.contains("/subagents/"), let last = cache[url.path]?.records.last, last.time > latest {
+                latest = last.time
+                usage.chatSize = last.context
+            }
             // Only chats started after the switch use the new settings.
             let began = cache[url.path]?.records.first?.time ?? .distantPast
             for record in cache[url.path]?.records ?? [] where record.time >= start && seen.insert(record.id).inserted {
@@ -205,14 +219,16 @@ enum Reader {
                 usage.month.requests += 1
                 if let since = usage.saveSince {
                     if record.time < since {
-                        usage.beforeSave.tokens += record.reread
+                        usage.beforeSave.tokens += record.weight
                         usage.beforeSave.requests += 1
                     } else if began >= since {
-                        usage.sinceSave.tokens += record.reread
+                        usage.sinceSave.tokens += record.weight
                         usage.sinceSave.requests += 1
                     }
                 }
                 byModel[record.model, default: 0] += record.weight
+                reread += record.reread
+                sent += record.context
                 if record.time > weekAgo {
                     usage.sevenDays.tokens += record.weight
                     usage.sevenDays.requests += 1
@@ -224,6 +240,7 @@ enum Reader {
             }
         }
         usage.models = byModel.map { ModelUse(id: $0.key, tokens: $0.value) }.sorted { $0.tokens > $1.tokens }
+        if sent > 0 { usage.cached = reread / sent }
         if unreadable > 0 { usage.logProblem = "\(unreadable) log files couldn't be read, so totals may be low." }
         if !byDay.isEmpty {
             usage.days = (0..<30).map {
@@ -290,7 +307,7 @@ enum Connection {
           prompt) ;;
           *)
             /usr/bin/plutil -extract rate_limits json -o "$dir/limits.tmp" - >/dev/null 2>&1 && mv "$dir/limits.tmp" "$dir/limits.json"
-            if grep -q '"CLAUDE_CODE_AUTO_COMPACT_WINDOW" *: *"200000"' "$dir/../settings.json" 2>/dev/null; then
+            if grep -Eq '"CLAUDE_CODE_AUTO_COMPACT_WINDOW" *: *"(100|200)000"' "$dir/../settings.json" 2>/dev/null; then
               echo "Refreshable connected · save mode on"
             else
               echo "Refreshable connected"
@@ -341,38 +358,76 @@ enum Connection {
     }
 }
 
-/// Makes Claude Code summarise long chats sooner, so less is re-read on every request.
-enum Saver {
-    static let key = "CLAUDE_CODE_AUTO_COMPACT_WINDOW", value = "200000"
-    static let outputKey = "bashOutputMaxChars", outputValue = 6000
-
-    static var isOn: Bool {
-        guard let json = try? Connection.settings() else { return false }
-        return (json["env"] as? [String: Any])?[key] as? String == value && json[outputKey] != nil
+/// How hard to save. Standard only keeps chats shorter. Max also picks a cheaper model and less effort.
+enum SaveLevel: String, CaseIterable, Identifiable {
+    case off = "Off", standard = "Standard", max = "Max"
+    var id: String { rawValue }
+    var window: String? { self == .off ? nil : self == .max ? "100000" : "200000" }
+    var output: Int? { self == .off ? nil : self == .max ? 4000 : 6000 }
+    var summary: String {
+        switch self {
+        case .off: "Claude Code's usual settings."
+        case .standard: "Shorter chats and shorter command output."
+        case .max: "Also Sonnet at medium effort. Answers can be weaker, and it isn't shown to save more."
+        }
     }
+}
 
-    static func set(_ on: Bool) throws {
+/// Makes Claude Code re-read less, by changing its settings for new chats.
+enum Saver {
+    static let key = "CLAUDE_CODE_AUTO_COMPACT_WINDOW", effortKey = "CLAUDE_CODE_EFFORT_LEVEL"
+    static let outputKey = "bashOutputMaxChars"
+    private static var maxFile: URL { Paths.folder.appendingPathComponent("max.json") }
+
+    static var level: SaveLevel {
+        guard let json = try? Connection.settings(), json[outputKey] != nil,
+              let window = (json["env"] as? [String: Any])?[key] as? String else { return .off }
+        return SaveLevel.allCases.first { $0.window == window } ?? .off
+    }
+    static var isOn: Bool { level != .off }
+
+    static func set(_ level: SaveLevel) throws {
         var json = try Connection.settings()
         if json["env"] != nil, !(json["env"] is [String: Any]) {
             throw Connection.Problem(errorDescription: "The env setting isn't in the expected form, so nothing was changed.")
         }
         var env = json["env"] as? [String: Any] ?? [:]
-        if let other = env[key] as? String, other != value {
+        let ours = SaveLevel.allCases.compactMap(\.window)
+        if let other = env[key] as? String, !ours.contains(other) {
             throw Connection.Problem(errorDescription: "You already set a compact window of \(other). It was left as it is.")
         }
-        if on { env[key] = value } else { env.removeValue(forKey: key) }
-        if env.isEmpty { json.removeValue(forKey: "env") } else { json["env"] = env }
-        // A limit the person chose themselves is never overwritten or removed.
-        if on, json[outputKey] == nil { json[outputKey] = outputValue }
-        if !on, json[outputKey] as? Int == outputValue { json.removeValue(forKey: outputKey) }
-        let files = FileManager.default
+        let wasOn = isOn, files = FileManager.default
         try files.createDirectory(at: Paths.folder, withIntermediateDirectories: true)
+        if let window = level.window { env[key] = window } else { env.removeValue(forKey: key) }
+        // A limit the person chose themselves is never overwritten or removed.
+        let limit = json[outputKey] as? Int
+        if json[outputKey] == nil || SaveLevel.allCases.compactMap(\.output).contains(limit ?? -1) {
+            if let output = level.output { json[outputKey] = output } else { json.removeValue(forKey: outputKey) }
+        }
+        // Max changes the model and effort, remembering what was there so leaving it puts that back.
+        let remembered = (try? Data(contentsOf: maxFile)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: String] }
+        if level == .max, remembered == nil {
+            var old: [String: String] = [:]
+            old["model"] = json["model"] as? String
+            old["effort"] = env[effortKey] as? String
+            try JSONSerialization.data(withJSONObject: old).write(to: maxFile, options: .atomic)
+            json["model"] = "sonnet"
+            env[effortKey] = "medium"
+        } else if level != .max, let old = remembered {
+            // Anything changed by hand since is left alone.
+            if json["model"] as? String == "sonnet" { json["model"] = old["model"] }
+            if env[effortKey] as? String == "medium" { env[effortKey] = old["effort"] }
+        }
+        if env.isEmpty { json.removeValue(forKey: "env") } else { json["env"] = env }
         let backup = Paths.folder.appendingPathComponent("settings.before-saver.json")
-        if on, !isOn, files.fileExists(atPath: Paths.settings.path) {
+        if level != .off, !wasOn, files.fileExists(atPath: Paths.settings.path) {
             try? files.removeItem(at: backup)
             try files.copyItem(at: Paths.settings, to: backup)
         }
         try Connection.save(json)
+        if level != .max { try? files.removeItem(at: maxFile) }
+        // Keeps the Terminal status line in step with the level.
+        if Connection.isConnected { try Connection.writeScript() }
     }
 }
 
@@ -411,14 +466,14 @@ final class Store: ObservableObject {
     @Published var updated: Date?
     @Published var loading = false
     @Published var connected = Connection.isConnected
-    @Published var saving = Saver.isOn
+    @Published var level = Saver.level
     @Published var saverError: String?
     @Published var connectionError: String?
     @Published var notificationError: String?
     @Published var confirming = false
     @Published var pane = Pane.overview
     @Published var justRefreshed = false
-    @Published var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .light {
+    @Published var look = Look(rawValue: UserDefaults.standard.string(forKey: "look") ?? "") ?? .dark {
         didSet { UserDefaults.standard.set(look.rawValue, forKey: "look"); NSApp.appearance = look.appearance }
     }
 
@@ -481,9 +536,15 @@ final class Store: ObservableObject {
         refresh()
     }
 
-    func setSaving(_ on: Bool) {
-        do { try Saver.set(on); saverError = nil } catch { saverError = error.localizedDescription }
-        saving = Saver.isOn
+    func setLevel(_ new: SaveLevel) {
+        do { try Saver.set(new); saverError = nil } catch { saverError = error.localizedDescription }
+        level = Saver.level
+    }
+
+    /// The one-button start: connect, and turn on standard saving if it's off.
+    func connectAndSave() {
+        setConnected(true)
+        if connectionError == nil, level == .off { setLevel(.standard) }
     }
 
     var launchAtLogin: Bool {

@@ -14,8 +14,11 @@ import tempfile
 
 MODEL = os.environ.get("BENCH_MODEL", "claude-sonnet-5-6")
 REPEATS = int(os.environ.get("BENCH_REPEATS", "3"))
-LIMITS = {"off": 30000, "on": 6000}
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "results.json")
+LEVEL = os.environ.get("BENCH_LEVEL", "standard")  # or "max": lower limit and medium effort
+LIMITS = {"off": 30000, "on": 4000 if LEVEL == "max" else 6000}
+EXTRA = {"env": {"CLAUDE_CODE_EFFORT_LEVEL": "medium"}} if LEVEL == "max" else {}
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                   "results-max.json" if LEVEL == "max" else "results.json")
 
 # Each script prints a long log. The question has one right answer.
 NOISE = "for i in range({n}): print(f'{{i:05d}} service=worker-{{i % 7}} status=ok latency={{(i * 37) % 251}}ms')"
@@ -57,13 +60,13 @@ def weighted(usage):
             + usage.get("output_tokens", 0) * 5)
 
 
-def run(claude, script, answer, limit):
+def run(claude, script, answer, limit, extra):
     with tempfile.TemporaryDirectory() as folder:
         with open(os.path.join(folder, "log.py"), "w") as f:
             f.write(script + "\n")
         done = subprocess.run(
             [claude, "-p", PROMPT, "--model", MODEL, "--setting-sources", "",
-             "--settings", json.dumps({"bashOutputMaxChars": limit}), "--strict-mcp-config",
+             "--settings", json.dumps({"bashOutputMaxChars": limit, **extra}), "--strict-mcp-config",
              "--allowedTools", "Bash(python3 log.py*)", "Bash(grep *)", "Bash(tail *)", "Read", "Grep",
              "--output-format", "stream-json", "--verbose"],
             cwd=folder, capture_output=True, text=True, timeout=300)
@@ -96,7 +99,7 @@ def main():
     for repeat in range(REPEATS):
         for name, script, answer in TASKS:
             for mode, limit in LIMITS.items():
-                got = run(claude, script, answer, limit)
+                got = run(claude, script, answer, limit, EXTRA if mode == "on" else {})
                 runs.append({"task": name, "mode": mode, **got})
                 print(f"{len(runs)}/{total} {name}, save mode {mode}: "
                       f"{got['tokens']:,.0f} tokens, {'right' if got['right'] else 'WRONG'}")

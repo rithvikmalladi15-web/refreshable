@@ -11,15 +11,11 @@ enum Theme {
                            blue: CGFloat(hex & 255) / 255, alpha: 1)
         })
     }
-    static let background = color(0xFFFFFF, 0x191918)
-    static let surface = color(0xFFFFFF, 0x242423)
-    static let text = color(0x0A0A0A, 0xF0EFEB)
-    static let secondary = color(0x6B6B6B, 0xA3A19B)
-    static let border = color(0xE6E6E6, 0x383835)
-    static let accent = color(0x5B3DF5, 0x8B74FF)
-    static let wash = color(0xF5F7FA, 0x242423)
-    static let shades: [Color] = [color(0x5B3DF5, 0x8B74FF), color(0xFF4D8D, 0xFF6FA3),
-                                  color(0xFF9F1C, 0xFFB04A), color(0x00C2A8, 0x2AD4BD)]
+    static let background = Color(nsColor: .windowBackgroundColor)
+    static let text = Color.primary
+    static let secondary = Color.secondary
+    static let border = Color(nsColor: .separatorColor)
+    static let accent = Color.accentColor
     static let amber = color(0x96600A, 0xE5AE55)
     static let red = color(0xB3342A, 0xFF7A6B)
 }
@@ -60,18 +56,6 @@ struct QuietStyle: ButtonStyle {
     }
 }
 
-struct Card<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0, content: content)
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Theme.border))
-            .shadow(color: .black.opacity(0.04), radius: 2, y: 1)
-    }
-}
-
 /// The Refreshable mark: two connected nodes chasing each other round a loop.
 struct Mark: View {
     var size: CGFloat = 16
@@ -103,7 +87,6 @@ struct LimitMeter: View {
     enum Kind { case session, weekly }
     let kind: Kind
     @ObservedObject var store: Store
-    var primary = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var window: LimitWindow? { kind == .session ? store.usage.session : store.usage.weekly }
@@ -118,7 +101,7 @@ struct LimitMeter: View {
                     Spacer()
                     if let window {
                         Text("\(Int(window.percent.rounded()))% used")
-                            .font(.system(size: primary ? 26 : 15, weight: .medium)).monospacedDigit()
+                            .font(.system(size: 13)).monospacedDigit()
                             .foregroundStyle(level == .normal ? Theme.text : level.color)
                     } else {
                         Text(store.updated == nil ? "Loading…" : "Unavailable")
@@ -131,7 +114,7 @@ struct LimitMeter: View {
                         Capsule().fill(level.color).frame(width: geo.size.width * (window?.percent ?? 0) / 100)
                     }
                 }
-                .frame(height: primary ? 6 : 4)
+                .frame(height: 4)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: window)
                 if let window {
                     HStack {
@@ -145,6 +128,8 @@ struct LimitMeter: View {
                     }
                     .font(.system(size: 11)).monospacedDigit()
                     .foregroundStyle(level == .normal ? Theme.secondary : level.color)
+                    Text(paceText(window, length: kind == .session ? 5 * 3600 : 7 * 86400, now: context.date))
+                        .font(.system(size: 11)).foregroundStyle(Theme.secondary)
                     if level == .reached {
                         Text(kind == .session ? "You can carry on when the session resets."
                                               : "You can carry on when the week resets.")
@@ -195,7 +180,7 @@ struct RefreshControl: View {
     }
 }
 
-/// Big figures: what was used in each window.
+/// What was used in each window, one row each.
 struct Totals: View {
     @ObservedObject var store: Store
     var month = false
@@ -203,33 +188,53 @@ struct Totals: View {
     var body: some View {
         if store.updated != nil && store.usage.days.isEmpty {
             Text(store.usage.logProblem ?? "No usage in the last 30 days. Use Claude Code, then refresh.")
-                .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+                .foregroundStyle(Theme.secondary)
         } else {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 8) {
-                    tile("Last 5 hours", store.usage.fiveHours)
-                    tile("Last 7 days", store.usage.sevenDays)
-                    if month { tile("Last 30 days", store.usage.month) }
-                }
-                if let problem = store.usage.logProblem {
-                    Text(problem).font(.system(size: 11)).foregroundStyle(Theme.amber)
-                }
+            row("Last 5 hours", store.usage.fiveHours)
+            row("Last 7 days", store.usage.sevenDays)
+            if month { row("Last 30 days", store.usage.month) }
+            if let problem = store.usage.logProblem {
+                Text(problem).font(.system(size: 11)).foregroundStyle(Theme.amber)
             }
         }
     }
 
-    private func tile(_ label: String, _ value: LocalTotals) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.system(size: 11)).foregroundStyle(Theme.secondary)
-            Text(store.updated == nil ? "…" : compact(value.tokens))
-                .font(.system(size: 28, weight: .bold)).tracking(-0.8).monospacedDigit()
-            Text("\(value.requests) requests").font(.system(size: 11)).monospacedDigit()
-                .foregroundStyle(Theme.secondary)
+    private func row(_ label: String, _ value: LocalTotals) -> some View {
+        LabeledContent(label) {
+            Text(store.updated == nil ? "…" : "\(compact(value.tokens)) tokens").monospacedDigit()
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.wash, in: RoundedRectangle(cornerRadius: 10))
-        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Plan name and limits with time left, or why they aren't there.
+struct PlanRows: View {
+    @ObservedObject var store: Store
+
+    var body: some View {
+        LabeledContent("Plan", value: store.usage.plan.map { "Claude \($0)" } ?? "Unknown")
+        if store.usage.session == nil && store.usage.weekly == nil {
+            Text(store.updated == nil ? "Asking Claude Code…" : "Claude Code didn't report your limits. Check that it's signed in.")
+                .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+        }
+        if store.usage.session != nil { LimitMeter(kind: .session, store: store) }
+        if store.usage.weekly != nil { LimitMeter(kind: .weekly, store: store) }
+        if let holiday = Holiday.text(plan: store.usage.plan, now: Date()) {
+            Text(holiday).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// The one habit that saves without changing any setting.
+struct ChatSize: View {
+    let size: Double
+    var body: some View {
+        if size > 0 {
+            Text(size > 100_000
+                 ? "Your latest chat is \(compact(size)) tokens, sent again with every message. Type /clear before a new task."
+                 : "Your latest chat is \(compact(size)) tokens. That's small.")
+                .font(.system(size: 11)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
@@ -245,7 +250,7 @@ struct DayChart: View {
                 ForEach(days) { day in
                     RoundedRectangle(cornerRadius: 2)
                         .fill(day.totals.tokens == 0 ? Theme.border
-                              : Theme.accent.opacity(day.id == days.last?.id ? 1 : 0.4))
+                              : day.id == days.last?.id ? Theme.accent : Color.secondary.opacity(0.45))
                         .frame(height: max(height * day.totals.tokens / top, 2))
                         .frame(maxWidth: .infinity)
                         .help("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(compact(day.totals.tokens)) tokens")
@@ -275,28 +280,30 @@ struct ModelSplit: View {
 
     var body: some View {
         let total = max(rows.reduce(0) { $0 + $1.tokens }, 1)
-        VStack(alignment: .leading, spacing: 6) {
-            GeometryReader { geo in
-                HStack(spacing: 2) {
-                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, model in
-                        Theme.shades[i].frame(width: max((geo.size.width - 6) * model.tokens / total, 3))
-                    }
-                }
+        ForEach(rows) { model in
+            LabeledContent(model.name) {
+                Text("\(compact(model.tokens)) · \((model.tokens / total).formatted(.percent.precision(.fractionLength(0))))")
+                    .monospacedDigit()
             }
-            .frame(height: 14).clipShape(RoundedRectangle(cornerRadius: 4))
-            .accessibilityHidden(true)
-            ForEach(Array(rows.enumerated()), id: \.element.id) { i, model in
-                HStack(spacing: 8) {
-                    RoundedRectangle(cornerRadius: 2).fill(Theme.shades[i]).frame(width: 8, height: 8)
-                    Text(model.name)
-                    Spacer()
-                    Text("\(compact(model.tokens))").foregroundStyle(Theme.secondary)
-                    Text((model.tokens / total).formatted(.percent.precision(.fractionLength(0))))
-                        .frame(width: 36, alignment: .trailing)
-                }
-                .font(.system(size: 12)).monospacedDigit()
-                .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// Two checks worth acting on: is the cache working, and how much goes to Opus.
+struct Checks: View {
+    let usage: Usage
+
+    var body: some View {
+        if let cached = usage.cached {
+            LabeledContent("Sent from cache, at the low price") {
+                Text(cached.formatted(.percent.precision(.fractionLength(0)))).monospacedDigit()
             }
+        }
+        let total = usage.models.reduce(0) { $0 + $1.tokens }
+        let opus = usage.models.filter { $0.id.contains("opus") }.reduce(0) { $0 + $1.tokens }
+        if total > 0 && opus / total >= 0.15 {
+            Text("Opus was \((opus / total).formatted(.percent.precision(.fractionLength(0)))) of your usage. For simple tasks, type /model sonnet first.")
+                .font(.system(size: 11)).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -321,11 +328,11 @@ struct Savings: View {
         if usage.saveSince == nil {
             note("Turn on save mode to compare before and after.")
         } else if usage.sinceSave.requests < enough || usage.beforeSave.requests < enough {
-            note("Savings not measured yet: \(usage.sinceSave.requests) of \(enough) requests in new chats.")
+            note("Your own saving shows after \(enough) requests in new chats (\(usage.sinceSave.requests) so far). In a small test of long command output, Standard used 25% fewer tokens.")
         } else {
             let change = usage.sinceSave.average / max(usage.beforeSave.average, 1) - 1
             figure(abs(change).formatted(.percent.precision(.fractionLength(0))) + (change <= 0 ? " less" : " more"),
-                   "re-read per request with save mode: \(compact(usage.sinceSave.average)) tokens, was \(compact(usage.beforeSave.average)). The work differs, so this isn't proof.")
+                   "used per request since you turned on save mode: \(compact(usage.sinceSave.average)) tokens, was \(compact(usage.beforeSave.average)). Your work differs day to day, so this isn't proof.")
         }
     }
 
@@ -359,16 +366,16 @@ struct ConnectionRow: View {
                 }
                 Spacer(minLength: 8)
                 if !store.connected {
-                    Button("Connect…") { if let open { open() } else { store.confirming = true } }
+                    Button(store.level == .off ? "Connect and save" : "Connect") { if let open { open() } else { store.confirming = true } }
                         .buttonStyle(QuietStyle(filled: true)).font(.system(size: 12, weight: .medium))
                 }
             }
         }
-        .confirmationDialog("Connect to Claude Code?", isPresented: $store.confirming) {
-            Button("Connect") { store.setConnected(true) }
+        .confirmationDialog(store.level == .off ? "Connect and start saving?" : "Connect to Claude Code?", isPresented: $store.confirming) {
+            Button("Connect") { store.connectAndSave() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This adds two hooks and a status line to ~/.claude/settings.json. They run one small script on this Mac. A backup is kept, and Disconnect removes them.")
+            Text("This adds two hooks and a status line to ~/.claude/settings.json and keeps a backup. " + (store.level == .off ? "It also turns on Standard saving, which you can switch off." : "Disconnect removes them."))
         }
     }
 
@@ -386,6 +393,23 @@ struct ConnectionRow: View {
     }
 }
 
+/// Off, Standard or Max, with one line saying what the choice does.
+struct SavePicker: View {
+    @ObservedObject var store: Store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Save mode", selection: Binding(get: { store.level }, set: { store.setLevel($0) })) {
+                ForEach(SaveLevel.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            Text(store.saverError ?? store.level.summary + (store.level == .off ? "" : " Applies to new sessions."))
+                .font(.system(size: 11)).foregroundStyle(store.saverError == nil ? Theme.secondary : Theme.amber)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -393,6 +417,13 @@ struct SectionTitle: View {
 }
 
 // MARK: Menu bar panel
+
+/// Label on the left, value on the right, as a grouped form does it.
+struct Spread: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack { configuration.label; Spacer(minLength: 8); configuration.content.foregroundStyle(Theme.secondary) }
+    }
+}
 
 struct PanelView: View {
     @ObservedObject var store: Store
@@ -421,32 +452,26 @@ struct PanelView: View {
             rule
             ConnectionRow(store: store) { open(.overview) }.padding(.horizontal, 16).padding(.vertical, 12)
             rule
-            VStack(alignment: .leading, spacing: 16) {
-                Totals(store: store)
-                if !store.usage.days.isEmpty {
-                    DayChart(days: store.usage.days, height: 48)
-                    ModelSplit(models: store.usage.models)
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                PlanRows(store: store)
             }
             .padding(16)
-            if store.usage.session != nil || store.usage.weekly != nil {
-                rule
-                VStack(alignment: .leading, spacing: 12) {
-                    LimitMeter(kind: .session, store: store)
-                    LimitMeter(kind: .weekly, store: store)
-                }
-                .padding(16)
-            }
             rule
-            VStack(alignment: .leading, spacing: 6) {
-                Toggle(isOn: Binding(get: { store.saving }, set: { store.setSaving($0) })) {
-                    HStack { SectionTitle("Save mode"); Spacer() }
+            VStack(alignment: .leading, spacing: 8) {
+                if let today = store.usage.days.last {
+                    LabeledContent { Text("\(compact(today.totals.tokens)) tokens today").monospacedDigit() }
+                        label: { SectionTitle("Your usage") }
+                    DayChart(days: store.usage.days, height: 64)
                 }
-                .toggleStyle(.switch).controlSize(.small)
-                if let error = store.saverError {
-                    Text(error).font(.system(size: 11)).foregroundStyle(Theme.amber)
-                }
+                Totals(store: store)
+            }
+            .padding(16)
+            rule
+            VStack(alignment: .leading, spacing: 8) {
+                SectionTitle("Save mode")
+                SavePicker(store: store)
                 Savings(usage: store.usage, brief: true)
+                ChatSize(size: store.usage.chatSize)
             }
             .padding(16)
             rule
@@ -457,9 +482,10 @@ struct PanelView: View {
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(QuietStyle()).keyboardShortcut("q")
             }
-            .font(.system(size: 12))
             .padding(.horizontal, 8).padding(.vertical, 8)
         }
+        .labeledContentStyle(Spread())
+        .font(.system(size: 13))
         .frame(width: 360)
         .foregroundStyle(Theme.text)
         .background(Theme.background)
@@ -504,7 +530,7 @@ struct MainView: View {
                 Text(store.pane.rawValue).font(.system(size: 17, weight: .semibold))
                     .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 8)
                 switch store.pane {
-                case .overview: page { overview }
+                case .overview: Form { overview }.formStyle(.grouped).scrollContentBackground(.hidden)
                 case .history: page { history }
                 case .preferences: PreferencesView(store: store)
                 }
@@ -531,32 +557,22 @@ struct MainView: View {
     }
 
     @ViewBuilder private var overview: some View {
-        Card { ConnectionRow(store: store) }
-        Totals(store: store, month: true)
-        if !store.usage.days.isEmpty {
-            Card {
-                SectionTitle("Every day, last 30").padding(.bottom, 12)
-                DayChart(days: store.usage.days)
-            }
-            Card {
-                SectionTitle("By model").padding(.bottom, 12)
-                ModelSplit(models: store.usage.models)
-            }
-            Card {
-                SectionTitle("Savings").padding(.bottom, 10)
-                Savings(usage: store.usage)
-            }
+        Section { ConnectionRow(store: store) }
+        Section("Plan limits") { PlanRows(store: store) }
+        Section("Savings") {
+            SavePicker(store: store)
+            Savings(usage: store.usage)
+            ChatSize(size: store.usage.chatSize)
         }
-        if store.usage.session != nil || store.usage.weekly != nil {
-            Card {
-                SectionTitle("Plan limits").padding(.bottom, 12)
-                VStack(spacing: 16) {
-                    LimitMeter(kind: .session, store: store, primary: true)
-                    LimitMeter(kind: .weekly, store: store)
-                }
-            }
+        Section("Checks, last 30 days") { Checks(usage: store.usage) }
+        Section("Usage") {
+            Totals(store: store, month: true)
+            if !store.usage.days.isEmpty { DayChart(days: store.usage.days, height: 80) }
         }
-        Text("Weighted estimates from Claude Code logs on this Mac. They are not your plan limit.")
+        if !store.usage.models.isEmpty {
+            Section("Models, last 30 days") { ModelSplit(models: store.usage.models) }
+        }
+        Text("Token counts are weighted estimates from logs on this Mac. Plan limits come from Claude Code.")
             .font(.system(size: 11)).foregroundStyle(Theme.secondary)
     }
 
@@ -568,7 +584,7 @@ struct MainView: View {
             Text(store.usage.logProblem ?? "No usage in the last 30 days. Use Claude Code, then refresh.")
                 .font(.system(size: 12)).foregroundStyle(Theme.secondary)
         } else {
-            Card { DayChart(days: days, height: 140) }
+            DayChart(days: days, height: 140)
             VStack(spacing: 0) {
                 ForEach(days.reversed().filter { $0.totals.requests > 0 }) { day in
                     HStack {
@@ -610,9 +626,8 @@ struct PreferencesView: View {
                 }
             }
             Section("Save usage") {
-                Toggle("Save mode", isOn: Binding(get: { store.saving }, set: { store.setSaving($0) }))
-                note("Summarises a chat at 200k tokens. Command output over 6,000 characters is saved to a file and Claude sees a short preview. Claude may forget or miss some detail. Changes ~/.claude/settings.json for new sessions. The saving is an estimate, not yet measured.")
-                if let error = store.saverError { note(error) }
+                SavePicker(store: store)
+                note("Standard summarises a chat at 200k tokens and keeps 6,000 characters of command output. Max uses 100k and 4,000, and sets the model to Sonnet with medium effort. Claude may miss some detail. Switching back restores what you had.")
             }
             Section("Usage alerts") {
                 Toggle("Notify me near a limit", isOn: $store.notify)
@@ -627,7 +642,7 @@ struct PreferencesView: View {
                 LabeledContent("Token history") {
                     Text(store.usage.days.isEmpty ? "No logs" : "Claude Code logs")
                 }
-                note("Plan limits show only from Claude Code in Terminal on a Pro or Max plan.")
+                note("Plan limits are read every two minutes with Claude Code's /usage command, which uses no tokens.")
             }
         }
         .formStyle(.grouped)

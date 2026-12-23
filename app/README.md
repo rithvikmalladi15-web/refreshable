@@ -1,6 +1,6 @@
 # Refreshable for Mac
 
-The menu bar app's full source. It contains no network code.
+The menu bar app's full source. It opens no network connections of its own. To read your plan limits it runs Claude Code's `/usage` command, which asks Anthropic and uses no tokens.
 
 Build it yourself (Apple silicon, macOS 14 or later, with Apple's Command Line Tools):
 
