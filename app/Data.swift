@@ -303,7 +303,10 @@ enum Connection {
         dir="$(dirname "$0")"
         touch "$dir/seen"
         case "$1" in
-          start) echo '{"systemMessage":"Refreshable is connected."}' ;;
+          start)
+            # Open the app, in the background, unless it's already running.
+            pgrep -xq Refreshable || open -g -b local.refreshable.app >/dev/null 2>&1
+            echo '{"systemMessage":"Refreshable is connected."}' ;;
           prompt) ;;
           *)
             /usr/bin/plutil -extract rate_limits json -o "$dir/limits.tmp" - >/dev/null 2>&1 && mv "$dir/limits.tmp" "$dir/limits.json"
@@ -494,6 +497,8 @@ final class Store: ObservableObject {
 
     func start() {
         NSApp.appearance = look.appearance
+        // A connection made by an older version gets the current script.
+        if Connection.isConnected { try? Connection.writeScript() }
         refresh()
         schedule()
     }

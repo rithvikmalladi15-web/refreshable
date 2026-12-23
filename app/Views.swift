@@ -375,7 +375,7 @@ struct ConnectionRow: View {
             Button("Connect") { store.connectAndSave() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This adds two hooks and a status line to ~/.claude/settings.json and keeps a backup. " + (store.level == .off ? "It also turns on Standard saving, which you can switch off." : "Disconnect removes them."))
+            Text("This adds two hooks and a status line to ~/.claude/settings.json and keeps a backup. Refreshable then opens whenever a Claude Code session starts. " + (store.level == .off ? "It also turns on Standard saving, which you can switch off." : "Disconnect removes them."))
         }
     }
 
