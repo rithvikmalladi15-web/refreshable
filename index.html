@@ -29,6 +29,10 @@
     </div>
     <p class="quiet small">Apple silicon, macOS 14 or later.</p>
   </div>
+  <div class="band"><div class="wrap">
+    <h2>See it in use.</h2>
+    <div class="shots"><figure><img src="shot-panel.png" width="720" height="798" loading="lazy" alt="Menu bar panel: plan limits shown as Unavailable, and token counts for the last 5 hours and 7 days"><figcaption>The menu bar panel. Limits say Unavailable until you connect.</figcaption></figure><figure><img src="shot-history.png" width="1520" height="1240" loading="lazy" alt="Usage history: a bar chart of the last 30 days and a list of requests and tokens per day"><figcaption>Usage history, from real logs on the maker’s Mac.</figcaption></figure></div>
+  </div></div>
   <div class="band wash"><div class="wrap">
     <h2>What it does.</h2>
     <div class="breakdown"><div class="part" style="background:var(--bg)"><strong>Sits in your menu bar.</strong> One click shows your usage.</div><div class="part" style="background:var(--bg)"><strong>Counts your tokens.</strong> Last 5 hours and last 7 days, estimated from Claude Code’s logs.</div><div class="part" style="background:var(--bg)"><strong>Charts 30 days.</strong> See your big days, with requests and tokens for each one.</div><div class="part" style="background:var(--bg)"><strong>Shows plan limits.</strong> Session and weekly, once connected. Needs Pro or Max and Claude Code in Terminal.</div><div class="part" style="background:var(--bg)"><strong>Warns you.</strong> An optional alert when you get near a limit.</div><div class="part" style="background:var(--bg)"><strong>Helps you save.</strong> One switch makes Claude Code summarise long chats sooner and keep less command output.</div></div>
@@ -51,6 +55,10 @@
   <div class="band"><div class="wrap">
     <h2>Good to know.</h2>
     <ol class="flow"><li><b>How much will I save?</b><span>We don’t know yet. It hasn’t been measured on live use, so there’s no percentage here.</span></li><li><b>What’s the catch?</b><span>Summarising sooner can lose some chat detail. You can switch it off in the same place.</span></li><li><b>Is it from Anthropic?</b><span>No. It’s an independent project and not affiliated.</span></li></ol>
+  </div></div>
+  <div class="band wash"><div class="wrap">
+    <h2>What changes on each model.</h2>
+    <ol class="flow"><li><b>Fable, Sonnet 5 and later, Opus 4.7 and later, Haiku 5.5.</b><span>These can run to 1M tokens. With the switch on, long chats are summarised at 200K instead, and less command output is kept.</span></li><li><b>Opus 4.6, Sonnet 4.6, Haiku 4.5.</b><span>At their usual 200K size, summarising doesn’t change. Only the command-output limit applies.</span></li><li><b>Every model.</b><span>Token counts and history work the same. How much the switch saves hasn’t been measured.</span></li></ol>
   </div></div>
     <div class="band wash get" id="get" tabindex="-1">
       <div class="wrap">
