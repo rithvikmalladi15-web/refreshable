@@ -32,15 +32,17 @@ header .btn{min-height:40px;padding:0 16px;font-size:14px}
 .btn.menu{display:none}
 .actions{display:flex;flex-wrap:wrap;gap:8px}
 
-.hero{padding-top:80px;padding-bottom:96px;text-align:center}
-.lede{max-width:32em;margin:24px auto 0;font-size:20px;color:var(--mute)}
-.hero .actions{justify-content:center;margin-top:32px}
+.hero{padding-top:48px;padding-bottom:96px}
+.hero h1{padding-bottom:24px;border-bottom:1px solid var(--line)}
+.hero h1 span{display:block;color:var(--mute)}
+.lede{max-width:32em;margin-top:24px;font-size:20px;color:var(--mute)}
+.hero .actions{margin-top:24px}
 .compat{margin-top:16px;font-size:13px;color:var(--mute)}
 /* Window behind, menu bar panel in front of its right edge. */
-.stage{display:flex;justify-content:center;align-items:flex-end;margin-top:64px}
+.stage{display:flex;justify-content:center;align-items:flex-start;margin-top:40px}
 .stage figure{min-width:0}
 .stage .window{width:70%}
-.stage .panel{position:relative;width:32%;margin-left:-2%;transform:translateY(-24px)}
+.stage .panel{position:relative;width:32%;margin-left:-2%;margin-top:48px}
 .zoom{display:block;overflow:hidden;border:1px solid var(--dark);border-radius:12px;background:var(--dark);cursor:zoom-in}
 .zoom img{width:100%}
 .zoom:hover{border-color:#777}
@@ -141,12 +143,14 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
   html:not(.js) header{position:static}
   html:not(.js) .bar-top{flex-wrap:wrap;height:auto}
   html:not(.js) nav{order:3;width:100%}
-  .hero{padding-top:48px;padding-bottom:64px}
+  .hero{padding-top:40px;padding-bottom:64px}
   .lede{font-size:18px}
   .hero .actions{flex-direction:column}
   .stage{display:grid;gap:32px;margin-top:48px}
   .stage .window{width:100%}
-  .stage .panel{width:100%;max-width:320px;margin:0 auto;transform:none}
+  /* Phones: the panel reads at this width, so it leads. The window drops its sidebar; enlarging shows all of it. */
+  .stage .panel{order:-1;width:100%;max-width:360px;margin:0 auto}
+  .window .zoom img{width:132.5%;max-width:none;margin-left:-32.5%}
   section{padding:64px 0}
   .split,.faq,.ways,.tour,.trade{grid-template-columns:minmax(0,1fr)}
   .split{margin-bottom:32px}
