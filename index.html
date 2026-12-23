@@ -8,74 +8,65 @@
 <meta property="og:title" content="Refreshable · Know your Claude usage">
 <meta property="og:description" content="See where your Claude Code usage goes, by model. A Claude Code connector and a Mac menu bar app.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://rithvikmalladi15-web.github.io/refreshable/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#fbfbf9">
+<link rel="canonical" href="https://rithvikmalladi15-web.github.io/refreshable/">
 <meta property="og:image" content="https://rithvikmalladi15-web.github.io/refreshable/social.png">
 <link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/Geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="landing.css">
+<script>document.documentElement.classList.add('js')</script>
+<script src="site.js" defer onerror="document.documentElement.classList.remove('js')"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header><div class="wrap">
-  <a class="mark" href="#main"><img src="icon.svg" alt="" width="22" height="22">Refreshable</a>
-  <nav aria-label="Main"><a href="#save">Save mode</a><a href="#faq">Questions</a><a href="https://github.com/rithvikmalladi15-web/refreshable">Source</a></nav>
+<header><div class="wrap bar-top">
+  <a class="mark" href="#main"><img src="icon.svg" alt="" width="18" height="18">Refreshable</a>
+  <nav aria-label="Main"><a href="#tour">The app</a><a href="#save">Save mode</a><a href="#faq">Questions</a><a href="https://github.com/rithvikmalladi15-web/refreshable">Source</a></nav>
   <a class="btn solid" href="#install">Install</a>
 </div></header>
 <main id="main" tabindex="-1">
   <div class="hero wrap">
-    <div>
-      <h1>Know your Claude usage.</h1>
-      <p class="lead">Your plan limits, how long they’ll last and where your tokens go, in your Mac’s menu bar.</p>
-      <p class="tested"><a href="#test">25% fewer tokens in our test</a></p>
-      <div class="actions"><a class="btn solid" href="Refreshable.zip" download>Download for Mac</a><a class="btn" href="#install">Add to Claude Code</a></div>
-      <p class="small mute">It’s free and still being tested. <a href="https://github.com/rithvikmalladi15-web/refreshable/issues/new">Report a problem</a></p>
+    <h1>Know your Claude usage. <em>Before it runs out.</em></h1>
+    <div class="lede">
+      <p>Your plan limits, how long they’ll last and where your tokens go, in your Mac’s menu bar. It’s free and still being tested.</p>
+      <div>
+        <div class="actions"><a class="btn solid" href="Refreshable.zip" download>Download for Mac</a><a class="btn" href="#install">Add to Claude Code</a></div>
+        <p class="small mute">Apple silicon, macOS 14 or later. <a href="https://github.com/rithvikmalladi15-web/refreshable/issues/new">Report a problem</a></p>
+      </div>
     </div>
-    <figure>
-      <img class="shot" src="shot-panel.png" width="720" height="1584" alt="Refreshable’s menu bar panel: Claude Pro plan, session and week limits with time left, a 30-day usage graph and the save mode choice">
-      <figcaption>The app on the maker’s Mac, 22 December 2026.</figcaption>
+    <figure class="stage">
+      <img class="shot" src="shot-history.png" width="1520" height="1240" alt="Refreshable’s overview window showing the connection, plan limits, reset times and save mode">
+      <img class="shot float" src="shot-panel.png" width="720" height="1480" alt="Refreshable’s menu bar panel over the window">
     </figure>
+    <p class="caption">The app on the maker’s Mac, 22 December 2026, with the temporary holiday notice left out. The full window adds usage history, cache and model checks, and alerts near a limit.</p>
+    <ul class="facts"><li><b>25% fewer</b><span><a href="#test">tokens in our small test</a></span></li><li><b>0 tokens</b><span>used to read your plan limits</span></li><li><b>0 servers</b><span>of ours. Nothing is sent to us</span></li></ul>
   </div>
 
-  <section id="install"><div class="wrap">
-    <h2>Get it</h2>
-    <div class="ways">
-      <div class="way">
-        <h3>In your menu bar</h3>
-        <ol>
-          <li>Download, unzip and move it to Applications.</li>
-          <li>Open it once. macOS blocks it, because Apple hasn’t checked it.</li>
-          <li>In System Settings, Privacy &amp; Security, choose Open Anyway.</li>
-          <li>Press Connect and save. It adds two hooks, a status line and the Standard settings to Claude Code, and keeps a backup.</li>
-        </ol>
-        <p class="mute">Apple silicon, macOS 14 or later. Rather not allow it? <a href="https://github.com/rithvikmalladi15-web/refreshable/tree/main/app">Build it from the source</a>.</p>
-        <div class="actions"><a class="btn solid" href="Refreshable.zip" download>Download for Mac</a></div>
-      </div>
-      <div class="way">
-        <h3>In Claude Code</h3>
-        <p>Type these two lines, then ask “how much have I used?”</p>
-        <pre tabindex="0"><code>/plugin marketplace add rithvikmalladi15-web/refreshable
-/plugin install refreshable@refreshable</code></pre>
-        <p class="mute">A smaller version: one Python file, so there’s nothing to approve in your Mac’s security settings. It counts tokens from your logs, and changes settings only when you ask for save mode. Needs python3.</p>
-        <div class="actions"><a class="btn" href="https://github.com/rithvikmalladi15-web/refreshable/blob/main/plugin/mcp.py">Read the file first</a></div>
-      </div>
+  <section id="tour"><div class="wrap">
+    <div class="split reveal"><h2>One click in the menu bar. <em>Everything at a glance.</em></h2><p>Connection, limits, history and save mode, in one small panel.</p></div>
+    <div class="tour">
+      <div><div class="step" data-y="82" data-h="109"><h3>Connected, for real.</h3><p>It says Connected only after Claude Code has actually run its script.</p></div><div class="step" data-y="192" data-h="425"><h3>Your plan limits.</h3><p>Session and week, how much is left, when each resets and whether your pace will last.</p></div><div class="step" data-y="618" data-h="375"><h3>Where the tokens went.</h3><p>Thirty days of usage, with today, the last 5 hours and the last 7 days.</p></div><div class="step" data-y="994" data-h="405"><h3>Save mode, one press.</h3><p>Off, Standard or Max, with a nudge when your latest chat has grown large.</p></div></div>
+      <figure class="device"><div class="screen" data-height="1480">
+        <img src="shot-panel.png" width="720" height="1480" loading="lazy" alt="Refreshable’s menu bar panel: connection, plan limits, a 30-day usage graph and the save mode choice">
+        <div class="spot" aria-hidden="true"></div>
+      </div></figure>
     </div>
-  </div></section>
-
-  <section><div class="wrap">
-    <h2>The full window</h2>
-    <p class="intro">The same figures with more room, plus usage history, cache and model checks, and alerts near a limit.</p>
-    <figure class="proof"><img class="shot" src="shot-history.png" width="1520" height="1240" loading="lazy" alt="Overview window showing the connection, plan limits, reset times and save mode"></figure>
   </div></section>
 
   <section id="save"><div class="wrap">
-    <h2>What save mode changes</h2>
-    <p class="intro">Every request re-reads the chat so far. A shorter chat means less to re-read.</p>
+    <div class="split reveal"><h2>Less to re-read. <em>Shorter chats, fewer tokens.</em></h2>
+    <p>Every request re-reads the chat so far. Save mode keeps that chat shorter, at one of three levels.</p></div>
+    <div class="scroll reveal" tabindex="0" role="region" aria-label="Save mode levels">
     <table>
-      <thead><tr><th scope="col">Setting</th><th scope="col">Off</th><th scope="col">Standard</th><th scope="col">Max</th></tr></thead>
+      <thead><tr><th scope="col">Setting</th><th scope="col">Off</th><th scope="col" class="pick">Standard</th><th scope="col">Max</th></tr></thead>
       <tbody>
-        <tr><th scope="row">A long chat is summarised at</th><td>Up to 1M<span>the model’s window</span></td><td>200K<span>tokens</span></td><td>100K<span>tokens</span></td></tr>
-        <tr><th scope="row">Command output kept in chat</th><td>30,000<span>characters</span></td><td>6,000<span>characters</span></td><td>4,000<span>characters</span></td></tr>
-        <tr><th scope="row">Model and effort</th><td>Yours</td><td>Yours</td><td>Sonnet<span>medium effort</span></td></tr>
+        <tr><th scope="row">A long chat is summarised at</th><td>Up to 1M<span>the model’s window</span></td><td class="pick">200K<span>tokens</span></td><td>100K<span>tokens</span></td></tr>
+        <tr><th scope="row">Command output kept in chat</th><td>30,000<span>characters</span></td><td class="pick">6,000<span>characters</span></td><td>4,000<span>characters</span></td></tr>
+        <tr><th scope="row">Model and effort</th><td>Yours<span>left as it is</span></td><td class="pick">Yours<span>left as it is</span></td><td>Sonnet<span>medium effort</span></td></tr>
       </tbody>
-    </table>
+    </table></div>
     <div class="caveats small mute">
       <p>Summarising sooner can lose some detail, and Max can give weaker answers. Switching back restores what you had. The test below covers the Standard command output limit only.</p>
       <p>In the same kind of test Max saved 6% overall, so it isn’t shown to beat Standard. Its model change wasn’t tested. On 200K models the summary setting changes little.</p>
@@ -83,17 +74,40 @@
   </div></section>
 
   <section id="test"><div class="wrap">
-    <h2>25% fewer tokens in our test</h2>
-    <p class="intro">Three small command-reading tasks on Claude Sonnet 5.6, each run three times with the output limit off and on Standard, 22 December 2026. On the two with long logs it was 31% fewer. On the one with short output it made no real difference.</p>
-    <table><thead><tr><th scope="col">Measured</th><th scope="col">Off</th><th scope="col">Standard</th></tr></thead><tbody>
-      <tr><th scope="row">Weighted tokens</th><td>259,765</td><td class="on">195,993</td></tr>
-      <tr><th scope="row">Right answers</th><td>9 of 9</td><td class="on">9 of 9</td></tr>
-    </tbody></table>
-    <p class="small mute">A small test, mostly built around long command logs, so your own saving depends on your work. The 200K summary setting wasn’t tested. <a href="https://github.com/rithvikmalladi15-web/refreshable/tree/main/bench">Run it yourself</a>.</p>
+    <div class="split reveal"><h2>25% fewer tokens. <em>In our own small test.</em></h2>
+    <p>Three command-reading tasks on Claude Sonnet 5.6, each run three times with the output limit off and on Standard, 22 December 2026. On the two with long logs it was 31% fewer. On the one with short output it made no real difference.</p></div>
+    <div class="groups"><div class="group reveal"><h3>All tasks<span>25% fewer</span></h3><div class="bar off"><span>Off</span><div class="meter"><i style="--w:100.0%"></i></div><b>259,765</b><span class="right">9 of 9 right</span></div><div class="bar on"><span>Standard</span><div class="meter"><i style="--w:75.5%"></i></div><b>195,993</b><span class="right">9 of 9 right</span></div></div><div class="group reveal"><h3>Long logs<span>31% fewer</span></h3><div class="bar off"><span>Off</span><div class="meter"><i style="--w:100.0%"></i></div><b>205,099</b><span class="right">6 of 6 right</span></div><div class="bar on"><span>Standard</span><div class="meter"><i style="--w:68.9%"></i></div><b>141,327</b><span class="right">6 of 6 right</span></div></div><div class="group reveal"><h3>Short output<span>No real difference</span></h3><div class="bar off"><span>Off</span><div class="meter"><i style="--w:100.0%"></i></div><b>54,666</b><span class="right">3 of 3 right</span></div><div class="bar on"><span>Standard</span><div class="meter"><i style="--w:100.0%"></i></div><b>54,666</b><span class="right">3 of 3 right</span></div></div></div>
+    <p class="small mute note">Weighted tokens. A small test, mostly built around long command logs, so your own saving depends on your work. The 200K summary setting wasn’t tested. <a href="https://github.com/rithvikmalladi15-web/refreshable/tree/main/bench">Run it yourself</a>.</p>
+  </div></section>
+
+  <section id="install"><div class="wrap">
+    <div class="split reveal"><h2>Get Refreshable. <em>Two ways in.</em></h2><p>The menu bar app, or a smaller connector inside Claude Code.</p></div>
+    <div class="ways">
+      <div class="way reveal">
+        <h3>In your menu bar</h3>
+        <ol>
+          <li>Download, unzip and move it to Applications.</li>
+          <li>Open it once. macOS blocks it, because Apple hasn’t checked it.</li>
+          <li>In System Settings, Privacy &amp; Security, choose Open Anyway.</li>
+          <li>Press Connect and save. It adds two hooks, a status line and the Standard settings to Claude Code, and keeps a backup.</li>
+        </ol>
+        <p class="small mute">Apple silicon, macOS 14 or later. Rather not allow it? <a href="https://github.com/rithvikmalladi15-web/refreshable/tree/main/app">Build it from the source</a>.</p>
+        <div class="actions"><a class="btn solid" href="Refreshable.zip" download>Download for Mac</a></div>
+      </div>
+      <div class="way reveal">
+        <h3>In Claude Code</h3>
+        <p>Type these two lines, then ask “how much have I used?”</p>
+        <div class="code"><pre tabindex="0"><code id="commands">/plugin marketplace add rithvikmalladi15-web/refreshable
+/plugin install refreshable@refreshable</code></pre>
+        <button type="button" class="btn copy" data-from="commands">Copy both lines</button></div>
+        <p class="small mute">A smaller version: one Python file, so there’s nothing to approve in your Mac’s security settings. It counts tokens from your logs, and changes settings only when you ask for save mode. Needs python3.</p>
+        <div class="actions"><a class="btn" href="https://github.com/rithvikmalladi15-web/refreshable/blob/main/plugin/mcp.py">Read the file first</a></div>
+      </div>
+    </div>
   </div></section>
 
   <section id="faq"><div class="wrap faq">
-    <h2>Questions</h2>
+    <h2>Questions. <em>Before you install.</em></h2>
     <div><details><summary>How much will it save me?</summary><p>It depends on your work. Our small test used 25% fewer tokens. The app compares your own chats before and after once there are enough of them.</p></details><details><summary>Where do the plan limits come from?</summary><p>The Mac app runs Claude Code’s own /usage command, which uses no tokens. Claude Code has to be installed and signed in.</p></details><details><summary>Is the holiday 2x included?</summary><p>Anthropic counts usage at half from 21 December 2026 to 3 January 2027 for eligible paid plans, and applies it itself, so don’t double the app’s percentages. <a href="https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion">Anthropic’s terms</a>.</p></details><details><summary>Does anything leave my computer?</summary><p>Refreshable has no server and sends nothing to us. Reading your limits runs Claude Code, which talks to Anthropic as it normally does. When you ask the connector for totals, they become part of your chat, so Claude sees them.</p></details><details><summary>What are these tokens?</summary><p>Estimates from the log Claude Code writes on your computer. Cache re-reads count for less and output counts for more. They are not your plan limit.</p></details><details><summary>How do I know it’s connected?</summary><p>The Mac app says Connected only after Claude Code has actually run its script. In Terminal, a line under the prompt says Refreshable connected.</p></details><details><summary>Is this from Anthropic?</summary><p>No. It’s an independent project, up for testing, and not affiliated.</p></details></div>
   </div></section>
 </main>
