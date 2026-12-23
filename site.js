@@ -8,48 +8,15 @@
   }), { rootMargin: '0px 0px -8% 0px' });
   all('.reveal').forEach(el => seen.observe(el));
 
-  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  // Figures count up as they arrive. The real text is put back at the end, frames or no frames.
-  if (!still) {
-    const counted = new IntersectionObserver(entries => entries.forEach(e => {
-      if (!e.isIntersecting) return;
-      counted.unobserve(e.target);
-      const el = e.target, text = el.textContent, [number] = text.match(/[\d,]+/), end = +number.replaceAll(',', '');
-      let start;
-      const done = () => el.textContent = text;
-      const frame = now => {
-        start ??= now;
-        const t = Math.min((now - start) / 1100, 1);
-        el.textContent = text.replace(number, Math.round(end * (1 - (1 - t) ** 3)).toLocaleString('en-US'));
-        if (t < 1) requestAnimationFrame(frame); else done();
-      };
-      requestAnimationFrame(frame);
-      setTimeout(done, 1500);
-    }), { threshold: 1 });
-    all('.facts b, .group .bar b').filter(el => /[1-9]/.test(el.textContent) && !el.textContent.includes('$')).forEach(el => counted.observe(el));
-  }
-
-  // Reading progress, the current section in the header, and a little depth on the hero panel.
-  const header = document.querySelector('header'), float = document.querySelector('.stage .float');
+  // Mark the current section in the header.
   const links = all('header nav a[href^="#"]');
   const scrolled = () => {
-    const room = document.documentElement.scrollHeight - innerHeight;
-    header.style.setProperty('--progress', room > 0 ? Math.min(scrollY / room, 1) : 0);
     const current = links.filter(a => document.querySelector(a.hash)?.getBoundingClientRect().top < innerHeight / 2).pop();
     links.forEach(a => a === current ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
-    if (float && !still) float.style.setProperty('--lift', `${Math.max(-48, Math.min(24, (float.parentElement.getBoundingClientRect().top - 120) * .07))}px`);
   };
   addEventListener('scroll', scrolled, { passive: true });
   addEventListener('resize', scrolled);
   scrolled();
-
-  // A soft light follows the pointer over the two install cards.
-  all('.way').forEach(card => card.addEventListener('pointermove', e => {
-    const box = card.getBoundingClientRect();
-    card.style.setProperty('--mx', `${e.clientX - box.left}px`);
-    card.style.setProperty('--my', `${e.clientY - box.top}px`);
-  }));
 
   // Panel tour: scrolling lights that part of the screenshot.
   const steps = all('.step'), screen = document.querySelector('.screen');
@@ -86,7 +53,7 @@
     const label = 'Copy both lines';
     try {
       await navigator.clipboard.writeText(document.getElementById(button.dataset.from).textContent);
-      button.textContent = '✓ Copied';
+      button.textContent = 'Copied';
       button.classList.add('done');
     } catch { button.textContent = 'Select the lines and copy'; }
     setTimeout(() => { button.textContent = label; button.classList.remove('done'); }, 1800);

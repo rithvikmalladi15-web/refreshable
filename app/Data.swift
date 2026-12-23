@@ -340,6 +340,7 @@ enum Connection {
             hooks[event] = list
         }
         json["hooks"] = hooks
+        Follow.install()
         // Someone's own status line is left alone; the hooks still connect.
         if json["statusLine"] == nil { json["statusLine"] = ["type": "command", "command": command] }
         try save(json)
@@ -356,8 +357,49 @@ enum Connection {
             }
             if hooks.isEmpty { json.removeValue(forKey: "hooks") } else { json["hooks"] = hooks }
         }
+        Follow.remove()
         try? FileManager.default.removeItem(at: seenFile)
         try save(json)
+    }
+}
+
+/// A login item that opens and quits this app along with the Claude app (follow.swift).
+enum Follow {
+    private static let label = "local.refreshable.follow"
+    private static var helper: URL { Paths.folder.appendingPathComponent("follow") }
+    private static var plist: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/LaunchAgents/\(label).plist")
+    }
+
+    static func install() {
+        let files = FileManager.default
+        // The helper is copied out, so it keeps working if the app is moved.
+        guard let bundled = Bundle.main.url(forResource: "follow", withExtension: nil),
+              let data = try? PropertyListSerialization.data(fromPropertyList: [
+                  "Label": label, "ProgramArguments": [helper.path], "RunAtLoad": true, "KeepAlive": true,
+              ] as [String: Any], format: .xml, options: 0) else { return }
+        if files.contentsEqual(atPath: bundled.path, andPath: helper.path), (try? Data(contentsOf: plist)) == data { return }
+        launchctl("bootout", "gui/\(getuid())/\(label)")
+        try? files.removeItem(at: helper)
+        try? files.copyItem(at: bundled, to: helper)
+        try? files.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: plist, options: .atomic)
+        launchctl("bootstrap", "gui/\(getuid())", plist.path)
+    }
+
+    static func remove() {
+        launchctl("bootout", "gui/\(getuid())/\(label)")
+        try? FileManager.default.removeItem(at: plist)
+        try? FileManager.default.removeItem(at: helper)
+    }
+
+    private static func launchctl(_ arguments: String...) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        process.arguments = arguments
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return }
+        process.waitUntilExit()
     }
 }
 
@@ -498,7 +540,10 @@ final class Store: ObservableObject {
     func start() {
         NSApp.appearance = look.appearance
         // A connection made by an older version gets the current script.
-        if Connection.isConnected { try? Connection.writeScript() }
+        if Connection.isConnected {
+            try? Connection.writeScript()
+            Follow.install()
+        }
         refresh()
         schedule()
     }
