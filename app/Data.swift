@@ -19,9 +19,23 @@ struct Usage: Equatable {
     var fiveHours = LocalTotals()
     var sevenDays = LocalTotals()
     var days: [Day] = []
+    var month = LocalTotals()
+    var models: [ModelUse] = []
     var logProblem: String?
     var limitsProblem: String?
     var limitsSaved: Date?
+}
+
+struct ModelUse: Identifiable, Equatable {
+    var id: String
+    var tokens: Double
+    /// "claude-sonnet-5-5" reads as "Sonnet 5.5".
+    var name: String {
+        let parts = id.replacingOccurrences(of: "claude-", with: "").split(separator: "-").map(String.init)
+        guard let family = parts.first else { return id }
+        let version = parts.dropFirst().prefix { $0.count <= 2 && Int($0) != nil }.joined(separator: ".")
+        return version.isEmpty ? family.capitalized : "\(family.capitalized) \(version)"
+    }
 }
 
 struct Day: Identifiable, Equatable {
@@ -75,6 +89,7 @@ enum Reader {
         var id: String
         var time: Date
         var weight: Double
+        var model: String
     }
 
     /// Unchanged log files are not parsed twice. Only one refresh runs at a time.
@@ -103,7 +118,7 @@ enum Reader {
             let hour = (counts["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"] as? Double ?? 0
             let weight = n("input_tokens") + (n("cache_creation_input_tokens") - hour) * 1.25 + hour * 2
                 + n("cache_read_input_tokens") * readRate(message["model"] as? String ?? "") + n("output_tokens") * 5
-            records.append(Record(id: id, time: time, weight: weight))
+            records.append(Record(id: id, time: time, weight: weight, model: message["model"] as? String ?? "unknown"))
         }
         return records
     }
@@ -121,7 +136,7 @@ enum Reader {
             usage.logProblem = "No Claude Code logs found on this Mac."
             return
         }
-        var seen = Set<String>(), byDay: [Date: LocalTotals] = [:], unreadable = 0
+        var seen = Set<String>(), byDay: [Date: LocalTotals] = [:], byModel: [String: Double] = [:], unreadable = 0
         for case let url as URL in walker where url.pathExtension == "jsonl" {
             let changed = (try? url.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
             guard changed > start else { continue }
@@ -133,6 +148,9 @@ enum Reader {
                 let day = calendar.startOfDay(for: record.time)
                 byDay[day, default: LocalTotals()].tokens += record.weight
                 byDay[day, default: LocalTotals()].requests += 1
+                usage.month.tokens += record.weight
+                usage.month.requests += 1
+                byModel[record.model, default: 0] += record.weight
                 if record.time > weekAgo {
                     usage.sevenDays.tokens += record.weight
                     usage.sevenDays.requests += 1
@@ -143,6 +161,7 @@ enum Reader {
                 }
             }
         }
+        usage.models = byModel.map { ModelUse(id: $0.key, tokens: $0.value) }.sorted { $0.tokens > $1.tokens }
         if unreadable > 0 { usage.logProblem = "\(unreadable) log files couldn't be read, so totals may be low." }
         if !byDay.isEmpty {
             usage.days = (0..<30).map {

@@ -16,7 +16,10 @@ enum Theme {
     static let text = color(0x0A0A0A, 0xF0EFEB)
     static let secondary = color(0x6B6B6B, 0xA3A19B)
     static let border = color(0xE6E6E6, 0x383835)
-    static let accent = color(0x3D3D3D, 0xD6D6D6)
+    static let accent = color(0x1458E0, 0x5B8DEF)
+    static let wash = color(0xF5F7FA, 0x242423)
+    static let shades: [Color] = [color(0x1458E0, 0x5B8DEF), color(0x5B8DEF, 0x86ACF5),
+                                  color(0x9DBCF7, 0xB4CCF9), color(0xCDDCFB, 0xDCE7FD)]
     static let amber = color(0x96600A, 0xE5AE55)
     static let red = color(0xB3342A, 0xFF7A6B)
 }
@@ -223,18 +226,22 @@ struct RefreshControl: View {
     }
 }
 
-struct TokenRows: View {
+/// Big figures: what was used in each window.
+struct Totals: View {
     @ObservedObject var store: Store
+    var month = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Token use on this Mac").font(.system(size: 13, weight: .semibold))
-            if store.updated != nil && store.usage.days.isEmpty {
-                Text(store.usage.logProblem ?? "No usage in the last 30 days. Use Claude Code, then refresh.")
-                    .font(.system(size: 12)).foregroundStyle(Theme.secondary)
-            } else {
-                row("Last 5 hours", store.usage.fiveHours)
-                row("Last 7 days", store.usage.sevenDays)
+        if store.updated != nil && store.usage.days.isEmpty {
+            Text(store.usage.logProblem ?? "No usage in the last 30 days. Use Claude Code, then refresh.")
+                .font(.system(size: 12)).foregroundStyle(Theme.secondary)
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
+                    tile("Last 5 hours", store.usage.fiveHours)
+                    tile("Last 7 days", store.usage.sevenDays)
+                    if month { tile("Last 30 days", store.usage.month) }
+                }
                 if let problem = store.usage.logProblem {
                     Text(problem).font(.system(size: 11)).foregroundStyle(Theme.amber)
                 }
@@ -242,15 +249,93 @@ struct TokenRows: View {
         }
     }
 
-    private func row(_ label: String, _ value: LocalTotals) -> some View {
-        HStack {
-            Text(label)
-            Spacer()
-            Text(store.updated == nil ? "…" : "\(compact(value.tokens)) tokens · \(value.requests) requests")
-                .monospacedDigit().foregroundStyle(Theme.secondary)
+    private func tile(_ label: String, _ value: LocalTotals) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            Text(store.updated == nil ? "…" : compact(value.tokens))
+                .font(.system(size: 28, weight: .bold)).tracking(-0.8).monospacedDigit()
+            Text("\(value.requests) requests").font(.system(size: 11)).monospacedDigit()
+                .foregroundStyle(Theme.secondary)
         }
-        .font(.system(size: 12))
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.wash, in: RoundedRectangle(cornerRadius: 10))
+        .accessibilityElement(children: .combine)
     }
+}
+
+/// One bar per day, today darkest.
+struct DayChart: View {
+    let days: [Day]
+    var height: CGFloat = 112
+
+    var body: some View {
+        let top = max(days.map(\.totals.tokens).max() ?? 1, 1)
+        VStack(spacing: 6) {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(days) { day in
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(day.totals.tokens == 0 ? Theme.border
+                              : day.id == days.last?.id ? Theme.accent : Theme.shades[2])
+                        .frame(height: max(height * day.totals.tokens / top, 2))
+                        .frame(maxWidth: .infinity)
+                        .help("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(compact(day.totals.tokens)) tokens")
+                        .accessibilityLabel(day.date.formatted(date: .abbreviated, time: .omitted))
+                        .accessibilityValue("\(compact(day.totals.tokens)) tokens")
+                }
+            }
+            .frame(height: height, alignment: .bottom)
+            HStack {
+                Text(days.first?.date.formatted(.dateTime.month().day()) ?? "")
+                Spacer()
+                Text("Today")
+            }
+            .font(.system(size: 10)).foregroundStyle(Theme.secondary)
+        }
+    }
+}
+
+/// Which models the last 30 days went to.
+struct ModelSplit: View {
+    let models: [ModelUse]
+
+    private var rows: [ModelUse] {
+        guard models.count > 4 else { return models }
+        return models.prefix(3) + [ModelUse(id: "other", tokens: models.dropFirst(3).reduce(0) { $0 + $1.tokens })]
+    }
+
+    var body: some View {
+        let total = max(rows.reduce(0) { $0 + $1.tokens }, 1)
+        VStack(alignment: .leading, spacing: 6) {
+            GeometryReader { geo in
+                HStack(spacing: 2) {
+                    ForEach(Array(rows.enumerated()), id: \.element.id) { i, model in
+                        Theme.shades[i].frame(width: max((geo.size.width - 6) * model.tokens / total, 3))
+                    }
+                }
+            }
+            .frame(height: 14).clipShape(RoundedRectangle(cornerRadius: 4))
+            .accessibilityHidden(true)
+            ForEach(Array(rows.enumerated()), id: \.element.id) { i, model in
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 2).fill(Theme.shades[i]).frame(width: 8, height: 8)
+                    Text(model.name)
+                    Spacer()
+                    Text("\(compact(model.tokens))").foregroundStyle(Theme.secondary)
+                    Text((model.tokens / total).formatted(.percent.precision(.fractionLength(0))))
+                        .frame(width: 36, alignment: .trailing)
+                }
+                .font(.system(size: 12)).monospacedDigit()
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+struct SectionTitle: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.system(size: 13, weight: .semibold)) }
 }
 
 // MARK: Menu bar panel
@@ -281,13 +366,36 @@ struct PanelView: View {
             .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)
             rule
             VStack(alignment: .leading, spacing: 16) {
-                LimitMeter(kind: .session, store: store, primary: true)
-                LimitMeter(kind: .weekly, store: store)
-                LimitsNotice(store: store) { open(.preferences) }
+                Totals(store: store)
+                if !store.usage.days.isEmpty {
+                    DayChart(days: store.usage.days, height: 56)
+                    SectionTitle("By model, last 30 days")
+                    ModelSplit(models: store.usage.models)
+                }
             }
             .padding(16)
             rule
-            TokenRows(store: store).padding(16)
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle("Plan limits")
+                if store.usage.session == nil && store.usage.weekly == nil {
+                    LimitsNotice(store: store) { open(.preferences) }
+                } else {
+                    LimitMeter(kind: .session, store: store)
+                    LimitMeter(kind: .weekly, store: store)
+                }
+            }
+            .padding(16)
+            rule
+            VStack(alignment: .leading, spacing: 4) {
+                Toggle(isOn: Binding(get: { store.saving }, set: { store.setSaving($0) })) {
+                    HStack { SectionTitle("Save mode"); Spacer() }
+                }
+                .toggleStyle(.switch).controlSize(.small)
+                Text(store.saverError ?? "Summarises long chats sooner, so some detail can be lost. New sessions only.")
+                    .font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16)
             rule
             RefreshControl(store: store).padding(.horizontal, 16).padding(.vertical, 8)
             rule
@@ -370,10 +478,30 @@ struct MainView: View {
     }
 
     @ViewBuilder private var overview: some View {
-        Card { LimitMeter(kind: .session, store: store, primary: true) }
-        Card { LimitMeter(kind: .weekly, store: store) }
-        LimitsNotice(store: store) { store.pane = .preferences }
-        TokenRows(store: store).padding(.top, 8)
+        Totals(store: store, month: true)
+        if !store.usage.days.isEmpty {
+            Card {
+                SectionTitle("Every day, last 30").padding(.bottom, 12)
+                DayChart(days: store.usage.days)
+            }
+            Card {
+                SectionTitle("By model").padding(.bottom, 12)
+                ModelSplit(models: store.usage.models)
+            }
+        }
+        Card {
+            SectionTitle("Plan limits").padding(.bottom, 12)
+            if store.usage.session == nil && store.usage.weekly == nil {
+                LimitsNotice(store: store) { store.pane = .preferences }
+            } else {
+                VStack(spacing: 16) {
+                    LimitMeter(kind: .session, store: store, primary: true)
+                    LimitMeter(kind: .weekly, store: store)
+                }
+            }
+        }
+        Text("Weighted estimates from Claude Code logs on this Mac. They are not your plan limit.")
+            .font(.system(size: 11)).foregroundStyle(Theme.secondary)
     }
 
     @ViewBuilder private var history: some View {
@@ -384,32 +512,7 @@ struct MainView: View {
             Text(store.usage.logProblem ?? "No usage in the last 30 days. Use Claude Code, then refresh.")
                 .font(.system(size: 12)).foregroundStyle(Theme.secondary)
         } else {
-            let top = max(days.map(\.totals.tokens).max() ?? 1, 1)
-            Card {
-                HStack {
-                    Text("Last 30 days").font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    Text("Peak \(compact(top))").font(.system(size: 11)).monospacedDigit().foregroundStyle(Theme.secondary)
-                }
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(days) { day in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(day.totals.tokens > 0 ? Theme.accent : Theme.border)
-                            .frame(height: max(112 * day.totals.tokens / top, 2))
-                            .frame(maxWidth: .infinity)
-                            .help("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(compact(day.totals.tokens)) tokens")
-                            .accessibilityLabel(day.date.formatted(date: .abbreviated, time: .omitted))
-                            .accessibilityValue("\(compact(day.totals.tokens)) tokens")
-                    }
-                }
-                .frame(height: 112, alignment: .bottom).padding(.top, 16)
-                HStack {
-                    Text(days.first!.date.formatted(.dateTime.month().day()))
-                    Spacer()
-                    Text("Today")
-                }
-                .font(.system(size: 11)).foregroundStyle(Theme.secondary).padding(.top, 8)
-            }
+            Card { DayChart(days: days, height: 140) }
             VStack(spacing: 0) {
                 ForEach(days.reversed().filter { $0.totals.requests > 0 }) { day in
                     HStack {
@@ -451,7 +554,7 @@ struct PreferencesView: View {
                 }
             }
             Section("Save usage") {
-                Toggle("Max out savings", isOn: Binding(get: { store.saving }, set: { store.setSaving($0) }))
+                Toggle("Save mode", isOn: Binding(get: { store.saving }, set: { store.setSaving($0) }))
                 note("Summarises a chat at 200k tokens. Command output over 6,000 characters is saved to a file and Claude sees a short preview. Claude may forget or miss some detail. Changes ~/.claude/settings.json for new sessions. The saving is an estimate, not yet measured.")
                 if let error = store.saverError { note(error) }
             }
