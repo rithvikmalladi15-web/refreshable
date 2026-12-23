@@ -176,3 +176,48 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
   .viewer img.wide{min-width:720px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important}}
+
+/* Motion, after apple.com and stripe.com. All of it sits behind "no-preference"; nothing is hidden waiting for it. */
+@media(prefers-reduced-motion:no-preference){
+  @keyframes rise{from{opacity:0;transform:translateY(32px)}}
+  @keyframes pop{from{opacity:0;transform:scale(.94)}}
+  .hero h1,.hero .lede,.hero .actions,.hero h1+.lede~.compat,.stage{animation:rise .8s cubic-bezier(.2,.7,.2,1) backwards}
+  .hero .lede{animation-delay:.08s}.hero .actions{animation-delay:.16s}.hero h1+.lede~.compat{animation-delay:.24s}.stage{animation-delay:.3s}
+  .hero h1 span{animation:rise .8s .12s cubic-bezier(.2,.7,.2,1) backwards}
+
+  /* --s runs 0 to 1 as the screenshots scroll up: the window stands up flat and the panel drifts past it. */
+  .js .stage{perspective:1400px}
+  .js .stage .window{transform:rotateX(calc((1 - var(--s,0))*16deg)) scale(calc(.92 + var(--s,0)*.08));transform-origin:50% 0}
+  .js .stage .panel{transform:translateY(calc((1 - var(--s,0))*80px))}
+
+  .progress{position:absolute;left:0;bottom:-1px;height:2px;width:100%;background:var(--ink);transform-origin:0 50%;transform:scaleX(var(--read,0))}
+
+  .btn,.zoom img,.way,.tabs button,nav a,summary,summary::after{transition:transform .25s cubic-bezier(.2,.7,.2,1),background-color .25s,border-color .25s,color .25s,box-shadow .25s}
+  .btn:hover{transform:translateY(-2px)}.btn:active{transform:scale(.97)}
+  .hero .btn.solid::after{content:"\2193";margin-left:8px;transition:transform .25s}
+  .hero .btn.solid:hover::after{transform:translateY(3px)}
+  .zoom:hover img{transform:scale(1.02)}
+  .window .zoom img{transform-origin:50% 0}
+  .way:hover{transform:translateY(-6px);box-shadow:0 16px 32px rgba(0,0,0,.08);border-color:var(--ink)}
+  .tabs button[aria-selected=true]{transform:translateX(8px)}
+  .spot{transition:top .6s cubic-bezier(.6,0,.2,1),height .6s cubic-bezier(.6,0,.2,1)}
+  .part:not([hidden]){animation:rise .45s cubic-bezier(.2,.7,.2,1)}
+  summary:hover::after{transform:rotate(90deg)}
+  .faq{interpolate-size:allow-keywords}
+  details::details-content{height:0;overflow:clip;transition:height .35s,content-visibility .35s allow-discrete}
+  details[open]::details-content{height:auto}
+  .viewer[open]{animation:pop .3s cubic-bezier(.2,.7,.2,1)}
+  #copied:not(:empty){animation:pop .3s}
+
+  /* Tall desktop screens: the tour holds still and scrolling steps through its parts. */
+  .pinned #tour{padding:0}
+  .pinned #tour>.wrap{height:320vh}
+  .pinned .pin{position:sticky;top:var(--head);height:calc(100vh - var(--head));display:flex;flex-direction:column;justify-content:center}
+  .pinned .pin .split{margin-bottom:32px}
+  .pinned .tour{grid-template-columns:minmax(0,1fr) min(360px,calc((100vh - 300px)*.486))}
+}
+@media(max-width:860px) and (prefers-reduced-motion:no-preference){
+  .js .stage .window,.js .stage .panel{transform:scale(calc(.92 + var(--s,0)*.08))}
+  .tabs button[aria-selected=true]{transform:none}
+  .js .screen img{transition:transform .6s cubic-bezier(.6,0,.2,1)}
+}

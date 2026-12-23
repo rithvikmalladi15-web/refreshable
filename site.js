@@ -55,6 +55,78 @@
   });
   select(0);
 
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const tall = matchMedia('(min-width: 861px) and (min-height: 800px)');
+  const root = document.documentElement, tour = document.querySelector('#tour>.wrap'), stage = document.querySelector('.stage');
+  const bar = document.querySelector('header').appendChild(document.createElement('span'));
+  bar.className = 'progress';
+  bar.setAttribute('aria-hidden', true);
+  let current = 0, queued = false;
+  const clamp = n => Math.min(1, Math.max(0, n));
+  // How far the pinned tour can travel, and where it starts.
+  const travel = () => [tour.getBoundingClientRect().top + scrollY - 64, tour.offsetHeight - (innerHeight - 64)];
+  const frame = () => {
+    queued = false;
+    root.style.setProperty('--read', clamp(scrollY / (root.scrollHeight - innerHeight)));
+    stage.style.setProperty('--s', clamp(scrollY / Math.min(480, innerHeight * .6)));
+    if (!root.classList.contains('pinned')) return;
+    const [start, length] = travel();
+    const index = Math.floor(clamp((scrollY - start) / length) * (tabs.length - .001));
+    if (index !== current) select(current = index);
+  };
+  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+  const mode = () => { root.classList.toggle('pinned', tall.matches && !still.matches); queue(); };
+  addEventListener('scroll', queue, { passive: true });
+  addEventListener('resize', queue);
+  tall.addEventListener('change', mode);
+  still.addEventListener('change', mode);
+  mode();
+
+  // While pinned, the scroll position picks the part, so choosing a tab moves there.
+  const jump = index => {
+    if (!root.classList.contains('pinned')) return;
+    const [start, length] = travel();
+    current = index;
+    scrollTo({ top: start + (index + .5) / tabs.length * length, behavior: 'instant' });
+  };
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => jump(i));
+    tab.addEventListener('keydown', () => setTimeout(() => { const at = tabs.indexOf(document.activeElement); if (at >= 0 && at !== current) jump(at); }));
+  });
+
+  // Pieces rise in, bars grow and figures count up as they arrive. Nothing is hidden beforehand.
+  const ease = 'cubic-bezier(.2,.7,.2,1)';
+  const count = element => {
+    const node = element.firstChild, text = node?.nodeType === 3 ? node.textContent : '';
+    const found = text.match(/^(\D*)(\d[\d,]*(?:\.\d+)?)(.*)$/s);
+    if (!found) return;
+    const [, before, figure, after] = found, end = +figure.replace(/,/g, ''), places = (figure.split('.')[1] || '').length;
+    let began;
+    const step = now => {
+      began ??= now;
+      const t = clamp((now - began) / 900), value = end * (1 - (1 - t) ** 3);
+      node.textContent = t === 1 ? text : before + value.toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places }) + after;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+  const arrive = new WeakSet();
+  const watch = new IntersectionObserver(entries => {
+    let order = 0;
+    entries.forEach(({ target, isIntersecting }) => {
+      // Whatever is on screen at load stays as it is.
+      if (!arrive.has(target)) { arrive.add(target); if (isIntersecting) watch.unobserve(target); return; }
+      if (!isIntersecting) return;
+      watch.unobserve(target);
+      if (still.matches) return;
+      const delay = Math.min(order++ * 90, 360);
+      target.animate([{ opacity: 0, translate: '0 48px' }, { opacity: 1, translate: '0 0' }], { duration: 700, delay, easing: ease, fill: 'backwards' });
+      all('.meter i', target).forEach((meter, i) => meter.animate([{ width: '0%' }, { width: meter.style.getPropertyValue('--w') }], { duration: 1100, delay: delay + 200 + i * 150, easing: ease, fill: 'backwards' }));
+      all('.bar b, td, h3 span', target).forEach(count);
+    });
+  });
+  all('section .split, .table tbody tr, .trade>div, .group, .way, details, footer .wrap').filter(e => !e.closest('#tour')).forEach(e => watch.observe(e));
+
   // Screenshots open larger in place.
   const viewer = document.querySelector('.viewer');
   if (viewer.showModal) {
