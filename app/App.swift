@@ -8,6 +8,11 @@ struct Main {
         if let i = args.firstIndex(of: "--saver"), args.count > i + 1 {
             do { try Saver.set(args[i + 1] == "on"); print(Saver.isOn ? "on" : "off") }
             catch { print(error.localizedDescription); exit(1) }
+        } else if let i = args.firstIndex(of: "--connect"), args.count > i + 1 {
+            do {
+                if args[i + 1] == "on" { try Connection.connect() } else { try Connection.disconnect() }
+                print(Connection.isConnected ? "on" : "off")
+            } catch { print(error.localizedDescription); exit(1) }
         } else if let i = args.firstIndex(of: "--snapshot"), args.count > i + 1 {
             MainActor.assumeIsolated { Snapshot.run(to: URL(fileURLWithPath: args[i + 1])) }
         } else {
@@ -85,7 +90,7 @@ enum Snapshot {
         window.backgroundColor = .windowBackgroundColor
         window.contentView = host
         window.setContentSize(host.fittingSize)
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        RunLoop.current.run(until: Date().addingTimeInterval(3))
         guard let image = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
         host.cacheDisplay(in: host.bounds, to: image)
         try? image.representation(using: .png, properties: [:])?.write(to: url)

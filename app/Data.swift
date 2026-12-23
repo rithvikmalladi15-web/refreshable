@@ -21,9 +21,29 @@ struct Usage: Equatable {
     var days: [Day] = []
     var month = LocalTotals()
     var models: [ModelUse] = []
+    var toolCalls = 0
+    var repeats = 0
+    var saveSince: Date?
+    var beforeSave = Reread()
+    var sinceSave = Reread()
     var logProblem: String?
     var limitsProblem: String?
     var limitsSaved: Date?
+    var lastSeen: Date?
+}
+
+/// Chat re-read from cache, so two periods can be compared per request.
+struct Reread: Equatable {
+    var tokens: Double = 0
+    var requests = 0
+    var average: Double { requests > 0 ? tokens / Double(requests) : 0 }
+}
+
+/// A read or search, with whether it repeated an identical one that nothing had changed since.
+struct ToolCall {
+    var id: String
+    var time: Date
+    var repeated: Bool
 }
 
 struct ModelUse: Identifiable, Equatable {
@@ -60,6 +80,7 @@ enum Paths {
 enum Reader {
     static func read(now: Date = Date()) -> Usage {
         var usage = Usage()
+        usage.lastSeen = Connection.lastSeen
         readLimits(into: &usage, now: now)
         readLogs(into: &usage, now: now)
         return usage
@@ -90,10 +111,11 @@ enum Reader {
         var time: Date
         var weight: Double
         var model: String
+        var reread: Double
     }
 
     /// Unchanged log files are not parsed twice. Only one refresh runs at a time.
-    private nonisolated(unsafe) static var cache: [String: (stamp: Date, records: [Record])] = [:]
+    private nonisolated(unsafe) static var cache: [String: (stamp: Date, records: [Record], calls: [ToolCall])] = [:]
 
     /// What a cache read costs relative to new input, at published API prices (December 2026).
     private static func readRate(_ model: String) -> Double {
@@ -103,13 +125,31 @@ enum Reader {
         return 0.1
     }
 
-    private static func parse(_ text: String) -> [Record] {
+    private static func parse(_ text: String) -> ([Record], [ToolCall]) {
         let stamp = ISO8601DateFormatter()
         stamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        var records: [Record] = []
-        for line in text.split(separator: "\n") where line.contains("\"usage\"") {
-            guard let entry = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-                  let message = entry["message"] as? [String: Any],
+        var records: [Record] = [], calls: [ToolCall] = []
+        var asked = Set<String>(), ids = Set<String>()
+        for line in text.split(separator: "\n") where line.contains("\"usage\"") || line.contains("\"isCompactSummary\"") {
+            guard let entry = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
+            // After a summary, reading something again is needed.
+            if entry["isCompactSummary"] as? Bool == true { asked.removeAll() }
+            if let message = entry["message"] as? [String: Any], let blocks = message["content"] as? [[String: Any]],
+               let time = (entry["timestamp"] as? String).flatMap(stamp.date(from:)) {
+                for block in blocks where block["type"] as? String == "tool_use" {
+                    guard let id = block["id"] as? String, ids.insert(id).inserted,
+                          let name = block["name"] as? String else { continue }
+                    var repeated = false
+                    if ["Read", "Grep", "Glob"].contains(name) {
+                        let input = (try? JSONSerialization.data(withJSONObject: block["input"] ?? [:], options: .sortedKeys)) ?? Data()
+                        repeated = !asked.insert(name + String(decoding: input, as: UTF8.self)).inserted
+                    } else if ["Edit", "Write", "Bash", "NotebookEdit"].contains(name) {
+                        asked.removeAll()
+                    }
+                    calls.append(ToolCall(id: id, time: time, repeated: repeated))
+                }
+            }
+            guard let message = entry["message"] as? [String: Any],
                   let counts = message["usage"] as? [String: Any],
                   let id = message["id"] as? String,
                   message["model"] as? String != "<synthetic>",
@@ -118,9 +158,9 @@ enum Reader {
             let hour = (counts["cache_creation"] as? [String: Any])?["ephemeral_1h_input_tokens"] as? Double ?? 0
             let weight = n("input_tokens") + (n("cache_creation_input_tokens") - hour) * 1.25 + hour * 2
                 + n("cache_read_input_tokens") * readRate(message["model"] as? String ?? "") + n("output_tokens") * 5
-            records.append(Record(id: id, time: time, weight: weight, model: message["model"] as? String ?? "unknown"))
+            records.append(Record(id: id, time: time, weight: weight, model: message["model"] as? String ?? "unknown", reread: n("cache_read_input_tokens")))
         }
-        return records
+        return (records, calls)
     }
 
     /// Token counts from Claude Code's logs. Weighted by typical API price ratios, so an estimate.
@@ -137,19 +177,41 @@ enum Reader {
             return
         }
         var seen = Set<String>(), byDay: [Date: LocalTotals] = [:], byModel: [String: Double] = [:], unreadable = 0
+        // The settings backup is written at the moment save mode is turned on.
+        if Saver.isOn {
+            let backup = Paths.folder.appendingPathComponent("settings.before-saver.json")
+            usage.saveSince = try? backup.resourceValues(forKeys: [.addedToDirectoryDateKey]).addedToDirectoryDate
+        }
+        var seenCalls = Set<String>()
         for case let url as URL in walker where url.pathExtension == "jsonl" {
             let changed = (try? url.resourceValues(forKeys: Set(keys)).contentModificationDate) ?? .distantPast
             guard changed > start else { continue }
             if cache[url.path]?.stamp != changed {
                 guard let text = try? String(contentsOf: url, encoding: .utf8) else { unreadable += 1; continue }
-                cache[url.path] = (changed, parse(text))
+                let parsed = parse(text)
+                cache[url.path] = (changed, parsed.0, parsed.1)
             }
+            for call in cache[url.path]?.calls ?? [] where call.time >= start && seenCalls.insert(call.id).inserted {
+                usage.toolCalls += 1
+                if call.repeated { usage.repeats += 1 }
+            }
+            // Only chats started after the switch use the new settings.
+            let began = cache[url.path]?.records.first?.time ?? .distantPast
             for record in cache[url.path]?.records ?? [] where record.time >= start && seen.insert(record.id).inserted {
                 let day = calendar.startOfDay(for: record.time)
                 byDay[day, default: LocalTotals()].tokens += record.weight
                 byDay[day, default: LocalTotals()].requests += 1
                 usage.month.tokens += record.weight
                 usage.month.requests += 1
+                if let since = usage.saveSince {
+                    if record.time < since {
+                        usage.beforeSave.tokens += record.reread
+                        usage.beforeSave.requests += 1
+                    } else if began >= since {
+                        usage.sinceSave.tokens += record.reread
+                        usage.sinceSave.requests += 1
+                    }
+                }
                 byModel[record.model, default: 0] += record.weight
                 if record.time > weekAgo {
                     usage.sevenDays.tokens += record.weight
@@ -172,16 +234,35 @@ enum Reader {
     }
 }
 
-/// Adds or removes the status line entry that hands plan limits to this app.
+/// Links Claude Code to this app: a status line and two hooks that run one small script.
+/// "Connected" is only claimed once Claude Code has actually run it.
 enum Connection {
     struct Problem: LocalizedError {
         var errorDescription: String?
     }
 
+    static let events = ["SessionStart", "UserPromptSubmit"]
     static var command: String { "\"\(Paths.script.path)\"" }
+    static var seenFile: URL { Paths.folder.appendingPathComponent("seen") }
 
+    /// When Claude Code last ran the script, or nil if it never has.
+    static var lastSeen: Date? {
+        (try? FileManager.default.attributesOfItem(atPath: seenFile.path))?[.modificationDate] as? Date
+    }
+
+    private static func ownsStatusLine(_ json: [String: Any]) -> Bool {
+        (json["statusLine"] as? [String: Any])?["command"] as? String == command
+    }
+
+    private static func isOurs(_ entry: Any) -> Bool {
+        ((entry as? [String: Any])?["hooks"] as? [[String: Any]])?
+            .contains { ($0["command"] as? String)?.hasPrefix(command) == true } == true
+    }
+
+    /// The settings are in place. This alone does not prove Claude Code uses them.
     static var isConnected: Bool {
-        ((try? settings())?["statusLine"] as? [String: Any])?["command"] as? String == command
+        guard let json = try? settings(), let hooks = json["hooks"] as? [String: Any] else { return false }
+        return events.allSatisfy { (hooks[$0] as? [Any])?.contains(where: isOurs) == true }
     }
 
     static func settings() throws -> [String: Any] {
@@ -198,34 +279,64 @@ enum Connection {
         try data.write(to: Paths.settings, options: .atomic)
     }
 
-    static func connect() throws {
-        var json = try settings()
-        if json["statusLine"] != nil, !isConnected {
-            throw Problem(errorDescription: "You already have a custom status line. It was left as it is.")
-        }
-        let files = FileManager.default
-        try files.createDirectory(at: Paths.folder, withIntermediateDirectories: true)
-        // Keeps only the rate_limits object. If it is absent, the last saved copy stays.
+    static func writeScript() throws {
+        // Records that Claude Code ran it. As a status line it also keeps the rate_limits object.
         let script = """
         #!/bin/sh
-        dir="$HOME/.claude/refreshable"
-        /usr/bin/plutil -extract rate_limits json -o "$dir/limits.tmp" - >/dev/null 2>&1 && mv "$dir/limits.tmp" "$dir/limits.json"
+        dir="$(dirname "$0")"
+        touch "$dir/seen"
+        case "$1" in
+          start) echo '{"systemMessage":"Refreshable is connected."}' ;;
+          prompt) ;;
+          *)
+            /usr/bin/plutil -extract rate_limits json -o "$dir/limits.tmp" - >/dev/null 2>&1 && mv "$dir/limits.tmp" "$dir/limits.json"
+            if grep -q '"CLAUDE_CODE_AUTO_COMPACT_WINDOW" *: *"200000"' "$dir/../settings.json" 2>/dev/null; then
+              echo "Refreshable connected · save mode on"
+            else
+              echo "Refreshable connected"
+            fi ;;
+        esac
         exit 0
         """
+        try FileManager.default.createDirectory(at: Paths.folder, withIntermediateDirectories: true)
         try script.write(to: Paths.script, atomically: true, encoding: .utf8)
-        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: Paths.script.path)
-        let backup = Paths.folder.appendingPathComponent("settings.backup.json")
-        if files.fileExists(atPath: Paths.settings.path), !files.fileExists(atPath: backup.path) {
-            try files.copyItem(at: Paths.settings, to: backup)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: Paths.script.path)
+    }
+
+    static func connect() throws {
+        var json = try settings()
+        if json["hooks"] != nil, !(json["hooks"] is [String: Any]) {
+            throw Problem(errorDescription: "The hooks setting isn't in the expected form, so nothing was changed.")
         }
-        json["statusLine"] = ["type": "command", "command": command]
+        try writeScript()
+        let backup = Paths.folder.appendingPathComponent("settings.backup.json")
+        if FileManager.default.fileExists(atPath: Paths.settings.path), !FileManager.default.fileExists(atPath: backup.path) {
+            try FileManager.default.copyItem(at: Paths.settings, to: backup)
+        }
+        var hooks = json["hooks"] as? [String: Any] ?? [:]
+        for (event, word) in zip(events, ["start", "prompt"]) {
+            var list = (hooks[event] as? [Any] ?? []).filter { !isOurs($0) }
+            list.append(["hooks": [["type": "command", "command": "\(command) \(word)"]]])
+            hooks[event] = list
+        }
+        json["hooks"] = hooks
+        // Someone's own status line is left alone; the hooks still connect.
+        if json["statusLine"] == nil { json["statusLine"] = ["type": "command", "command": command] }
         try save(json)
     }
 
     static func disconnect() throws {
-        guard isConnected else { return }
         var json = try settings()
-        json.removeValue(forKey: "statusLine")
+        if ownsStatusLine(json) { json.removeValue(forKey: "statusLine") }
+        if var hooks = json["hooks"] as? [String: Any] {
+            for event in events {
+                guard let list = hooks[event] as? [Any] else { continue }
+                let rest = list.filter { !isOurs($0) }
+                if rest.isEmpty { hooks.removeValue(forKey: event) } else { hooks[event] = rest }
+            }
+            if hooks.isEmpty { json.removeValue(forKey: "hooks") } else { json["hooks"] = hooks }
+        }
+        try? FileManager.default.removeItem(at: seenFile)
         try save(json)
     }
 }

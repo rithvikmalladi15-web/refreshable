@@ -16,10 +16,10 @@ enum Theme {
     static let text = color(0x0A0A0A, 0xF0EFEB)
     static let secondary = color(0x6B6B6B, 0xA3A19B)
     static let border = color(0xE6E6E6, 0x383835)
-    static let accent = color(0x1458E0, 0x5B8DEF)
+    static let accent = color(0x5B3DF5, 0x8B74FF)
     static let wash = color(0xF5F7FA, 0x242423)
-    static let shades: [Color] = [color(0x1458E0, 0x5B8DEF), color(0x5B8DEF, 0x86ACF5),
-                                  color(0x9DBCF7, 0xB4CCF9), color(0xCDDCFB, 0xDCE7FD)]
+    static let shades: [Color] = [color(0x5B3DF5, 0x8B74FF), color(0xFF4D8D, 0xFF6FA3),
+                                  color(0xFF9F1C, 0xFFB04A), color(0x00C2A8, 0x2AD4BD)]
     static let amber = color(0x96600A, 0xE5AE55)
     static let red = color(0xB3342A, 0xFF7A6B)
 }
@@ -163,37 +163,6 @@ struct LimitMeter: View {
     }
 }
 
-/// Explains why there are no percentages and offers the next step.
-struct LimitsNotice: View {
-    @ObservedObject var store: Store
-    let openPreferences: () -> Void
-
-    var body: some View {
-        if let problem = store.usage.limitsProblem {
-            notice("\(problem) Send a message in Claude Code, then refresh.", action: "Refresh") { store.refresh() }
-        } else if store.updated != nil && store.usage.session == nil && store.usage.weekly == nil {
-            if !store.connected {
-                notice("Connect Claude Code in Terminal to see your session and weekly limits.",
-                       action: "Set up…", perform: openPreferences)
-            } else if store.usage.limitsSaved != nil {
-                notice("The last saved limits have reset. Send a message in Terminal, then refresh.",
-                       action: "Refresh") { store.refresh() }
-            } else {
-                notice("Connected. Send a message in Claude Code in Terminal, then refresh.",
-                       action: "Refresh") { store.refresh() }
-            }
-        }
-    }
-
-    private func notice(_ message: String, action: String, perform: @escaping () -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(message).font(.system(size: 12)).foregroundStyle(Theme.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(action, action: perform).buttonStyle(QuietStyle(filled: true)).font(.system(size: 12, weight: .medium))
-        }
-    }
-}
-
 /// "Updated 4:32:10 PM", with a spinner while reading and a tick just after.
 struct RefreshControl: View {
     @ObservedObject var store: Store
@@ -276,7 +245,7 @@ struct DayChart: View {
                 ForEach(days) { day in
                     RoundedRectangle(cornerRadius: 2)
                         .fill(day.totals.tokens == 0 ? Theme.border
-                              : day.id == days.last?.id ? Theme.accent : Theme.shades[2])
+                              : Theme.accent.opacity(day.id == days.last?.id ? 1 : 0.4))
                         .frame(height: max(height * day.totals.tokens / top, 2))
                         .frame(maxWidth: .infinity)
                         .help("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(compact(day.totals.tokens)) tokens")
@@ -332,6 +301,91 @@ struct ModelSplit: View {
     }
 }
 
+/// What can honestly be said about savings: a before and after, and repeated reads.
+struct Savings: View {
+    let usage: Usage
+    var brief = false
+    private let enough = 200
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            saved
+            if !brief { Text(usage.repeats == 0
+                 ? "No repeated reads in \(usage.toolCalls.formatted()) tool calls, last 30 days."
+                 : "\(usage.repeats.formatted()) of \(usage.toolCalls.formatted()) tool calls repeated an earlier read, last 30 days.")
+                .font(.system(size: 12)).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    @ViewBuilder private var saved: some View {
+        if usage.saveSince == nil {
+            note("Turn on save mode to compare before and after.")
+        } else if usage.sinceSave.requests < enough || usage.beforeSave.requests < enough {
+            note("Savings not measured yet: \(usage.sinceSave.requests) of \(enough) requests in new chats.")
+        } else {
+            let change = usage.sinceSave.average / max(usage.beforeSave.average, 1) - 1
+            figure(abs(change).formatted(.percent.precision(.fractionLength(0))) + (change <= 0 ? " less" : " more"),
+                   "re-read per request with save mode: \(compact(usage.sinceSave.average)) tokens, was \(compact(usage.beforeSave.average)). The work differs, so this isn't proof.")
+        }
+    }
+
+    private func figure(_ value: String, _ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(value).font(.system(size: 22, weight: .bold))
+            note(text)
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Says "connected" only when Claude Code has really run the app's script.
+struct ConnectionRow: View {
+    @ObservedObject var store: Store
+    /// The menu bar panel can't hold a dialog, so it opens the window instead.
+    var open: (() -> Void)?
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            HStack(spacing: 8) {
+                Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(.system(size: 12, weight: .semibold))
+                    Text(detail(now: context.date)).font(.system(size: 11)).foregroundStyle(Theme.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                if !store.connected {
+                    Button("Connect…") { if let open { open() } else { store.confirming = true } }
+                        .buttonStyle(QuietStyle(filled: true)).font(.system(size: 12, weight: .medium))
+                }
+            }
+        }
+        .confirmationDialog("Connect to Claude Code?", isPresented: $store.confirming) {
+            Button("Connect") { store.setConnected(true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This adds two hooks and a status line to ~/.claude/settings.json. They run one small script on this Mac. A backup is kept, and Disconnect removes them.")
+        }
+    }
+
+    private var proven: Bool { store.connected && store.usage.lastSeen != nil }
+    private var color: Color { proven ? Color.green : store.connected ? Theme.amber : Theme.border }
+    private var title: String {
+        proven ? "Connected to Claude Code" : store.connected ? "Waiting for Claude Code" : "Not connected"
+    }
+    private func detail(now: Date) -> String {
+        if let error = store.connectionError { return error }
+        if !store.connected { return "Claude Code doesn't know about this app yet." }
+        guard let seen = store.usage.lastSeen else { return "Set up. Send a message in a new session." }
+        if now.timeIntervalSince(seen) < 60 { return "Heard from it just now." }
+        return "Last heard from it \(seen.formatted(.relative(presentation: .numeric)))."
+    }
+}
+
 struct SectionTitle: View {
     let text: String
     init(_ text: String) { self.text = text }
@@ -365,42 +419,41 @@ struct PanelView: View {
             }
             .padding(.leading, 16).padding(.trailing, 8).padding(.vertical, 8)
             rule
+            ConnectionRow(store: store) { open(.overview) }.padding(.horizontal, 16).padding(.vertical, 12)
+            rule
             VStack(alignment: .leading, spacing: 16) {
                 Totals(store: store)
                 if !store.usage.days.isEmpty {
-                    DayChart(days: store.usage.days, height: 56)
-                    SectionTitle("By model, last 30 days")
+                    DayChart(days: store.usage.days, height: 48)
                     ModelSplit(models: store.usage.models)
                 }
             }
             .padding(16)
-            rule
-            VStack(alignment: .leading, spacing: 12) {
-                SectionTitle("Plan limits")
-                if store.usage.session == nil && store.usage.weekly == nil {
-                    LimitsNotice(store: store) { open(.preferences) }
-                } else {
+            if store.usage.session != nil || store.usage.weekly != nil {
+                rule
+                VStack(alignment: .leading, spacing: 12) {
                     LimitMeter(kind: .session, store: store)
                     LimitMeter(kind: .weekly, store: store)
                 }
+                .padding(16)
             }
-            .padding(16)
             rule
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 Toggle(isOn: Binding(get: { store.saving }, set: { store.setSaving($0) })) {
                     HStack { SectionTitle("Save mode"); Spacer() }
                 }
                 .toggleStyle(.switch).controlSize(.small)
-                Text(store.saverError ?? "Summarises long chats sooner, so some detail can be lost. New sessions only.")
-                    .font(.system(size: 11)).foregroundStyle(Theme.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let error = store.saverError {
+                    Text(error).font(.system(size: 11)).foregroundStyle(Theme.amber)
+                }
+                Savings(usage: store.usage, brief: true)
             }
             .padding(16)
             rule
-            RefreshControl(store: store).padding(.horizontal, 16).padding(.vertical, 8)
-            rule
             HStack {
-                Button("Open Refreshable") { open(.overview) }.buttonStyle(QuietStyle())
+                Button("Open") { open(.overview) }.buttonStyle(QuietStyle())
+                Button("Refresh") { store.refresh() }.buttonStyle(QuietStyle()).keyboardShortcut("r")
+                    .disabled(store.loading)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }.buttonStyle(QuietStyle()).keyboardShortcut("q")
             }
@@ -478,6 +531,7 @@ struct MainView: View {
     }
 
     @ViewBuilder private var overview: some View {
+        Card { ConnectionRow(store: store) }
         Totals(store: store, month: true)
         if !store.usage.days.isEmpty {
             Card {
@@ -488,12 +542,14 @@ struct MainView: View {
                 SectionTitle("By model").padding(.bottom, 12)
                 ModelSplit(models: store.usage.models)
             }
+            Card {
+                SectionTitle("Savings").padding(.bottom, 10)
+                Savings(usage: store.usage)
+            }
         }
-        Card {
-            SectionTitle("Plan limits").padding(.bottom, 12)
-            if store.usage.session == nil && store.usage.weekly == nil {
-                LimitsNotice(store: store) { store.pane = .preferences }
-            } else {
+        if store.usage.session != nil || store.usage.weekly != nil {
+            Card {
+                SectionTitle("Plan limits").padding(.bottom, 12)
                 VStack(spacing: 16) {
                     LimitMeter(kind: .session, store: store, primary: true)
                     LimitMeter(kind: .weekly, store: store)
@@ -565,28 +621,18 @@ struct PreferencesView: View {
                 }
                 if let error = store.notificationError { note(error) }
             }
-            Section("Data source") {
+            Section("Claude Code") {
+                ConnectionRow(store: store)
+                if store.connected { Button("Disconnect") { store.setConnected(false) } }
                 LabeledContent("Token history") {
                     Text(store.usage.days.isEmpty ? "No logs" : "Claude Code logs")
                 }
-                LabeledContent("Plan limits") {
-                    Button(store.connected ? "Disconnect" : "Connect…") {
-                        if store.connected { store.setConnected(false) } else { store.confirming = true }
-                    }
-                }
-                note("Plan limits need Claude Code in Terminal on a Pro or Max plan.")
-                if let error = store.connectionError { note(error) }
+                note("Plan limits show only from Claude Code in Terminal on a Pro or Max plan.")
             }
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .tint(Theme.accent)
-        .confirmationDialog("Connect to Claude Code?", isPresented: $store.confirming) {
-            Button("Connect") { store.setConnected(true) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This adds a status line to ~/.claude/settings.json that saves your limit percentages on this Mac. A backup is kept, and Disconnect removes it.")
-        }
     }
 
     private func note(_ text: String) -> some View {
