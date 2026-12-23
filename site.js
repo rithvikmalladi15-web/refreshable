@@ -1,61 +1,86 @@
-// Small enhancements only: the page reads the same without this file.
+// Enhancements only: without this file every part, link and screenshot still works.
 (() => {
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-  // Reveal blocks as they arrive.
-  const seen = new IntersectionObserver(entries => entries.forEach(e => {
-    if (e.isIntersecting || e.boundingClientRect.top < 0) { e.target.classList.add('in'); seen.unobserve(e.target); }
-  }), { rootMargin: '0px 0px -8% 0px' });
-  all('.reveal').forEach(el => seen.observe(el));
+  // The menu on narrow screens.
+  const menu = document.querySelector('.menu'), nav = document.getElementById('menu');
+  const toggle = open => {
+    nav.classList.toggle('open', open);
+    menu.setAttribute('aria-expanded', open);
+    menu.textContent = open ? 'Close' : 'Menu';
+  };
+  menu.addEventListener('click', () => toggle(!nav.classList.contains('open')));
+  nav.addEventListener('click', e => { if (e.target.closest('a')) toggle(false); });
+  document.querySelector('.install').addEventListener('click', () => toggle(false));
+  addEventListener('keydown', e => { if (e.key === 'Escape' && nav.classList.contains('open')) { toggle(false); menu.focus(); } });
 
-  // Mark the current section in the header.
-  const links = all('header nav a[href^="#"]');
+  // Mark the section being read. The test results belong to Save mode.
+  const links = all('nav a[href^="#"], .install');
+  const marks = [['tour', '#tour'], ['save', '#save'], ['test', '#save'], ['install', '#install'], ['faq', '#faq']];
   const scrolled = () => {
-    const current = links.filter(a => document.querySelector(a.hash)?.getBoundingClientRect().top < innerHeight / 2).pop();
-    links.forEach(a => a === current ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
+    const current = marks.filter(([id]) => document.getElementById(id)?.getBoundingClientRect().top < innerHeight / 2).pop();
+    links.forEach(a => a.hash === current?.[1] ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
   };
   addEventListener('scroll', scrolled, { passive: true });
   addEventListener('resize', scrolled);
   scrolled();
 
-  // Panel tour: scrolling lights that part of the screenshot.
-  const steps = all('.step'), screen = document.querySelector('.screen');
-  if (steps.length && screen) {
-    const full = +screen.dataset.height;
-    const show = step => {
-      const top = +step.dataset.y, height = +step.dataset.h;
-      steps.forEach(s => s === step ? s.setAttribute('aria-current', 'step') : s.removeAttribute('aria-current'));
-      screen.style.setProperty('--top', `${top / full * 100}%`);
-      screen.style.setProperty('--h', `${height / full * 100}%`);
-      screen.style.setProperty('--px-h', height);
-    };
-    // The current step is the last one above a line: mid-screen, or lower on phones under the sticky screenshot.
-    const wide = matchMedia('(min-width: 861px)');
-    const follow = () => {
-      const line = innerHeight * (wide.matches ? .52 : .71);
-      const step = steps.filter(s => s.getBoundingClientRect().top < line).pop() || steps[0];
-      if (!step.hasAttribute('aria-current')) show(step);
-    };
-    addEventListener('scroll', follow, { passive: true });
-    addEventListener('resize', follow);
-    show(steps[0]);
-    follow();
+  // Panel tour tabs: arrows, Home and End move between them.
+  const tabs = all('[role=tab]'), screen = document.querySelector('.screen'), full = +screen.dataset.height;
+  const parts = tabs.map(tab => document.getElementById(tab.getAttribute('aria-controls')));
+  const select = index => {
+    tabs.forEach((tab, i) => {
+      tab.setAttribute('aria-selected', i === index);
+      tab.tabIndex = i === index ? 0 : -1;
+      parts[i].hidden = i !== index;
+    });
+    screen.style.setProperty('--top', `${tabs[index].dataset.y / full * 100}%`);
+    screen.style.setProperty('--h', `${tabs[index].dataset.h / full * 100}%`);
+  };
+  parts.forEach((part, i) => {
+    part.setAttribute('role', 'tabpanel');
+    part.setAttribute('aria-labelledby', tabs[i].id);
+    part.tabIndex = 0;
+  });
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(i));
+    tab.addEventListener('keydown', e => {
+      const next = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (next === undefined) return;
+      e.preventDefault();
+      const index = (next + tabs.length) % tabs.length;
+      select(index);
+      tabs[index].focus();
+    });
+  });
+  select(0);
+
+  // Screenshots open larger in place.
+  const viewer = document.querySelector('.viewer');
+  if (viewer.showModal) {
+    all('.zoom').forEach(link => link.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      const image = viewer.querySelector('img'), small = link.querySelector('img');
+      image.src = link.href;
+      image.alt = small.alt;
+      image.style.maxWidth = `${small.getAttribute('width') / 2 * (small.getAttribute('width') > 1000 ? 1.25 : 1.5)}px`;
+      image.classList.toggle('wide', small.getAttribute('width') > 1000);
+      viewer.querySelector('span').textContent = link.parentElement.querySelector('figcaption').textContent;
+      viewer.showModal();
+    }));
+    viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
   }
 
-  // Questions open as you reach them; they stay open, and pressing one still closes it.
-  const reached = new IntersectionObserver(entries => entries.forEach(e => {
-    if (e.isIntersecting) { e.target.open = true; reached.unobserve(e.target); }
-  }), { rootMargin: '0px 0px -80px 0px' });
-  all('.faq details').forEach(el => reached.observe(el));
-
-  // Copy the install lines.
+  // Copy the install lines, and say so.
+  let timer;
   all('.copy').forEach(button => button.addEventListener('click', async () => {
-    const label = 'Copy both lines';
+    const said = document.getElementById('copied');
     try {
       await navigator.clipboard.writeText(document.getElementById(button.dataset.from).textContent);
-      button.textContent = 'Copied';
-      button.classList.add('done');
-    } catch { button.textContent = 'Select the lines and copy'; }
-    setTimeout(() => { button.textContent = label; button.classList.remove('done'); }, 1800);
+      said.textContent = 'Copied';
+    } catch { said.textContent = 'Select the lines and copy them'; }
+    clearTimeout(timer);
+    timer = setTimeout(() => said.textContent = '', 2000);
   }));
 })();
