@@ -179,11 +179,9 @@ footer a{display:inline-flex;align-items:center;min-height:44px}
 
 /* Motion, after apple.com and stripe.com. All of it sits behind "no-preference"; nothing is hidden waiting for it. */
 @media(prefers-reduced-motion:no-preference){
-  @keyframes rise{from{opacity:0;transform:translateY(32px)}}
+  @keyframes rise{from{transform:translateY(32px)}}
   @keyframes pop{from{opacity:0;transform:scale(.94)}}
-  .hero h1,.hero .lede,.hero .actions,.hero h1+.lede~.compat,.stage{animation:rise .8s cubic-bezier(.2,.7,.2,1) backwards}
-  .hero .lede{animation-delay:.08s}.hero .actions{animation-delay:.16s}.hero h1+.lede~.compat{animation-delay:.24s}.stage{animation-delay:.3s}
-  .hero h1 span{animation:rise .8s .12s cubic-bezier(.2,.7,.2,1) backwards}
+  .hero h1,.hero .lede,.hero .actions,.hero h1+.lede~.compat,.stage{animation:rise .6s cubic-bezier(.2,.7,.2,1)}
 
   /* --s runs 0 to 1 as the screenshots scroll up: the window stands up flat and the panel drifts past it. */
   .js .stage{perspective:1400px}

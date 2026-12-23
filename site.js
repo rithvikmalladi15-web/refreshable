@@ -94,7 +94,7 @@
     tab.addEventListener('keydown', () => setTimeout(() => { const at = tabs.indexOf(document.activeElement); if (at >= 0 && at !== current) jump(at); }));
   });
 
-  // Pieces rise in, bars grow and figures count up as they arrive. Nothing is hidden beforehand.
+  // Pieces slide up, bars grow and figures count up as they arrive. Nothing is hidden beforehand.
   const ease = 'cubic-bezier(.2,.7,.2,1)';
   const count = element => {
     const node = element.firstChild, text = node?.nodeType === 3 ? node.textContent : '';
@@ -112,16 +112,14 @@
   };
   const arrive = new WeakSet();
   const watch = new IntersectionObserver(entries => {
-    let order = 0;
     entries.forEach(({ target, isIntersecting }) => {
       // Whatever is on screen at load stays as it is.
       if (!arrive.has(target)) { arrive.add(target); if (isIntersecting) watch.unobserve(target); return; }
       if (!isIntersecting) return;
       watch.unobserve(target);
       if (still.matches) return;
-      const delay = Math.min(order++ * 90, 360);
-      target.animate([{ opacity: 0, translate: '0 48px' }, { opacity: 1, translate: '0 0' }], { duration: 700, delay, easing: ease, fill: 'backwards' });
-      all('.meter i', target).forEach((meter, i) => meter.animate([{ width: '0%' }, { width: meter.style.getPropertyValue('--w') }], { duration: 1100, delay: delay + 200 + i * 150, easing: ease, fill: 'backwards' }));
+      target.animate([{ translate: '0 48px' }, { translate: '0 0' }], { duration: 600, easing: ease });
+      all('.meter i', target).forEach(meter => meter.animate([{ width: '0%' }, { width: meter.style.getPropertyValue('--w') }], { duration: 900, easing: ease }));
       all('.bar b, td, h3 span', target).forEach(count);
     });
   });
