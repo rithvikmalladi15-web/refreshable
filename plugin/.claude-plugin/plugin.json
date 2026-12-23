@@ -1,0 +1,9 @@
+{
+  "name": "refreshable",
+  "version": "1.0.0",
+  "description": "Your Claude Code usage by model, and a save mode. Reads local logs, makes no network requests.",
+  "author": { "name": "rithvikmalladi15-web" },
+  "mcpServers": {
+    "refreshable": { "command": "python3", "args": ["${CLAUDE_PLUGIN_ROOT}/mcp.py"] }
+  }
+}

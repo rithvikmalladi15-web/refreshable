@@ -185,3 +185,4 @@ footer span{margin-left:auto;color:var(--mute)}
 .shots img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:14px;box-shadow:0 40px 60px -40px rgba(0,0,0,.35)}
 .shots figcaption{margin-top:14px;color:var(--mute);font-size:15px}
 @media(max-width:720px){.shots{grid-template-columns:1fr}.shots figure:first-child{max-width:360px}}
+.cmd{margin:32px 0 0;padding:24px;background:var(--bg);border:1px solid var(--line);border-radius:14px;overflow-x:auto;font:15px/1.9 ui-monospace,SFMono-Regular,Menlo,monospace}

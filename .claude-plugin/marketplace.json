@@ -1,0 +1,8 @@
+{
+  "name": "refreshable",
+  "owner": { "name": "rithvikmalladi15-web" },
+  "description": "See your Claude Code usage from inside Claude Code.",
+  "plugins": [
+    { "name": "refreshable", "source": "./plugin", "description": "Your Claude Code usage by model, and a save mode." }
+  ]
+}

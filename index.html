@@ -24,11 +24,24 @@
     <h1>Know your Claude usage.</h1>
     <p class="lead">See where it goes. Re-read less of it.</p>
     <div class="actions">
-      <a class="btn solid" href="Refreshable.zip" download>Download for Mac</a>
+      <a class="btn solid" href="#connect">Add to Claude Code</a>
+      <a class="btn" href="Refreshable.zip" download>Download for Mac</a>
       <a class="btn" href="https://github.com/rithvikmalladi15-web/refreshable/issues/new">Report a problem</a>
     </div>
-    <p class="quiet small">Apple silicon, macOS 14 or later.</p>
+    <p class="quiet small">Mac app: Apple silicon, macOS 14 or later. It isn’t signed by Apple, so your Mac will ask you to allow it.</p>
   </div>
+  <div class="band wash" id="connect"><div class="wrap">
+    <h2>Add it to Claude Code.</h2>
+    <p class="intro">Then ask “how much have I used?” and get totals for each model, without leaving your chat.</p>
+    <pre class="cmd"><code>/plugin marketplace add rithvikmalladi15-web/refreshable
+/plugin install refreshable@refreshable</code></pre>
+    <ol class="flow">
+      <li><b>No scary warning.</b><span>Nothing to download and allow by hand. It’s one Python file you can <a href="https://github.com/rithvikmalladi15-web/refreshable/blob/main/plugin/mcp.py">read first</a>.</span></li>
+      <li><b>What it touches.</b><span>It reads your usage logs. It changes settings only when you ask for save mode.</span></li>
+      <li><b>Where numbers go.</b><span>It makes no network requests, but the totals become part of your chat, so Claude sees them.</span></li>
+    </ol>
+    <p class="quiet small">Type these in Claude Code in Terminal. Needs python3.</p>
+  </div></div>
   <div class="band"><div class="wrap">
     <h2>See it in use.</h2>
     <div class="shots"><figure><img src="shot-panel.png" width="720" height="798" loading="lazy" alt="Menu bar panel: plan limits shown as Unavailable, and token counts for the last 5 hours and 7 days"><figcaption>The menu bar panel. Limits say Unavailable until you connect.</figcaption></figure><figure><img src="shot-history.png" width="1520" height="1240" loading="lazy" alt="Usage history: a bar chart of the last 30 days and a list of requests and tokens per day"><figcaption>Usage history, from real logs on the maker’s Mac.</figcaption></figure></div>
